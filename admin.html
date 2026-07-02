@@ -639,6 +639,7 @@ body.hide-badges .badge{display:none!important}
 <div class="mobile-sidebar-backdrop" id="mobileSidebarBackdrop"></div>
 <div class="sidebar"><div class="logo"><h2><i class="fas fa-building"></i> OrgConnect</h2></div><div class="nav-links">
   <div class="nav-item active" data-dashboard="dashboard"><i class="fas fa-tachometer-alt"></i> Dashboard</div><div class="nav-item" data-dashboard="employees"><i class="fas fa-users"></i> Employees</div><div class="nav-item" data-dashboard="attendance"><i class="fas fa-calendar-check"></i> Attendance</div><div class="nav-item" data-dashboard="leave"><i class="fas fa-umbrella-beach"></i> Leave</div><div class="nav-item" data-dashboard="overtime"><i class="fas fa-clock"></i> Overtime</div><div class="nav-item" data-dashboard="shiftswap"><i class="fas fa-exchange-alt"></i> Shift Swap</div><div class="nav-item" data-dashboard="notifications"><i class="fas fa-bell"></i> Notifications</div><div class="nav-item" data-dashboard="settings"><i class="fas fa-cog"></i> Settings</div>
+  <div class="nav-item" id="logoutBtn"><i class="fas fa-sign-out-alt"></i> Logout</div>
 </div></div>
 <div class="main">
   <div class="top-bar"><div class="greeting"><h3>👋 Admin Dashboard</h3><p>Complete HR & attendance management</p></div><div class="date-time"><div class="day" id="currentDay"></div><div class="time" id="currentTime"></div><div class="day" id="currentDate"></div></div></div>
@@ -1115,6 +1116,15 @@ setupThemeUi();
 setupMobileHeaderUi();
 
 initDashboard();
+
+document.addEventListener('click',function(e){
+ const btn=e.target.closest('#logoutBtn');
+ if(!btn) return;
+ if(!confirm('Logout now?')) return;
+ ['inlistSession','inlistEmployeeSession','currentSession'].forEach(k=>{localStorage.removeItem(k);sessionStorage.removeItem(k);});
+ window.location.href='index.html';
+});
+
 </script>
 </body>
 </html>
