@@ -979,8 +979,9 @@ async function submitRegistration() {
       mobile: phone || ""
     };
 
-    localStorage.setItem("currentSession", JSON.stringify(session));
-    sessionStorage.setItem("inlistSession", JSON.stringify(session));
+    // Registration ke baad auto-login nahi kar rahe. User ko first login manually karna hoga.
+    sessionStorage.setItem("inlistPendingRegistration", JSON.stringify(session));
+    localStorage.removeItem("currentSession");
 
     showToast("✅ " + compName + " registered! Please sign in.");
     closeRegistrationModal();
@@ -1007,6 +1008,52 @@ const SCREEN_URLS = {
   developer: "dev.html",
   employee: "emp.html"
 };
+
+const SESSION_KEY = "currentSession";
+const REMEMBER_KEY = "inlistRemember";
+
+function isValidSession(session) {
+  if (!session || typeof session !== "object") return false;
+  if (!session.role && !session.accountType) return false;
+
+  // Developer login me org fields nahi hote.
+  if (String(session.role || session.accountType).toLowerCase() === "developer") return true;
+
+  return !!(session.orgId && session.orgCode && session.userId);
+}
+
+function saveSession(session, remember) {
+  sessionStorage.setItem("inlistSession", JSON.stringify(session));
+
+  if (session.accountType === "employee" || session.role === "employee") {
+    sessionStorage.setItem("inlistEmployeeSession", JSON.stringify(session));
+  } else {
+    sessionStorage.removeItem("inlistEmployeeSession");
+  }
+
+  if (remember) {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } else {
+    localStorage.removeItem(SESSION_KEY);
+  }
+}
+
+function getSavedPersistentSession() {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+  } catch (e) {
+    localStorage.removeItem(SESSION_KEY);
+    return null;
+  }
+}
+
+function clearAllSessions() {
+  sessionStorage.removeItem("inlistSession");
+  sessionStorage.removeItem("inlistEmployeeSession");
+  sessionStorage.removeItem("orgFeatures");
+  sessionStorage.removeItem("inlistPendingRegistration");
+  localStorage.removeItem(SESSION_KEY);
+}
 
 function buildRouteUrl(target, payload) {
   const q = new URLSearchParams();
@@ -1120,27 +1167,24 @@ async function signIn() {
       mobile: profile.mobile || profile.phone || ""
     };
 
-    localStorage.setItem("currentSession", JSON.stringify(session));
+    saveSession(session, rememberMeCheck.checked);
 
     if (accountType === "employee") {
-      sessionStorage.setItem("inlistEmployeeSession", JSON.stringify(session));
       localStorage.setItem("inlist_employee_login_v2", JSON.stringify({
         org_code: org.org_code,
         emp_code: profile.emp_code || "",
         email: profile.email || "",
         mobile: profile.mobile || ""
       }));
-    } else {
-      sessionStorage.setItem("inlistSession", JSON.stringify(session));
     }
 
     if (rememberMeCheck.checked) {
-      localStorage.setItem("inlistRemember", JSON.stringify({
+      localStorage.setItem(REMEMBER_KEY, JSON.stringify({
         identifier: identifierRaw,
         orgCode: orgCode
       }));
     } else {
-      localStorage.removeItem("inlistRemember");
+      localStorage.removeItem(REMEMBER_KEY);
     }
 
     showToast("✅ Login successful");
@@ -1201,18 +1245,30 @@ async function resetPassword() {
 /* ================= MODAL / EVENTS ================= */
 
 function logout() {
-  sessionStorage.removeItem("inlistSession");
-  sessionStorage.removeItem("inlistEmployeeSession");
-  sessionStorage.removeItem("orgFeatures");
-  localStorage.removeItem("currentSession");
+  clearAllSessions();
 
   signInCard.style.display = "block";
   homeCard.style.display = "none";
   loginPassword.value = "";
+  showToast("Signed out");
+}
+
+function autoOpenSavedSession() {
+  const session = getSavedPersistentSession();
+
+  if (!isValidSession(session)) {
+    localStorage.removeItem(SESSION_KEY);
+    return false;
+  }
+
+  // PWA/app open par valid saved session mile to login screen skip karke direct home page.
+  saveSession(session, true);
+  routeAfterLogin(session.role || session.accountType, session);
+  return true;
 }
 
 function checkSavedSession() {
-  const saved = localStorage.getItem("inlistRemember");
+  const saved = localStorage.getItem(REMEMBER_KEY);
   if (!saved) return;
 
   try {
@@ -1235,8 +1291,7 @@ function devLogin() {
 
     setTimeout(() => {
       const session = { accountType: "developer", role: "developer", developerCode: devCode };
-      sessionStorage.setItem("inlistSession", JSON.stringify(session));
-      localStorage.setItem("currentSession", JSON.stringify(session));
+      saveSession(session, true);
       closeDevModalFunc();
       safeNavigate(SCREEN_URLS.developer);
     }, 800);
@@ -1305,6 +1360,7 @@ window.addEventListener("click", function (e) {
 
 checkSavedSession();
 warnIfFileProtocol();
+autoOpenSavedSession();
 </script>
 
 
