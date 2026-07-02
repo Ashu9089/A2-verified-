@@ -1661,6 +1661,54 @@ body{
   .mobile-action-title{font-size:14px!important;}
 }
 
+  
+
+/* ================= LOGOUT + PUNCH REMINDER ALARM ================= */
+.menu-item.logout-menu{
+  margin-top:8px;
+  color:#fecaca;
+  background:rgba(239,68,68,.10);
+  border-color:rgba(248,113,113,.22);
+}
+.menu-item.logout-menu .material-icons{color:#fecaca;}
+.menu-item.settings-menu{
+  margin-top:14px;
+  border-top:1px solid rgba(255,255,255,.12);
+}
+.reminder-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;}
+.reminder-field{display:flex;flex-direction:column;gap:7px;}
+.reminder-field label{font-size:12px;font-weight:900;color:#334155;text-transform:uppercase;letter-spacing:.35px;}
+.reminder-field input,.reminder-field select{
+  width:100%;border:1px solid #dbe4f0;border-radius:16px;padding:12px 13px;background:#fff;color:#0f172a;font-weight:750;outline:none;
+}
+.reminder-field input:focus,.reminder-field select:focus{border-color:#2563eb;box-shadow:0 0 0 3px rgba(37,99,235,.12);}
+.reminder-note{margin-top:14px;padding:12px 14px;border-radius:18px;background:#eff6ff;color:#1e40af;font-size:13px;line-height:1.45;font-weight:700;}
+.reminder-actions{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;margin-top:18px;}
+.reminder-actions button{border:0;border-radius:999px;padding:11px 16px;font-weight:950;cursor:pointer;}
+.reminder-save{background:linear-gradient(135deg,#2563eb,#14b8a6);color:#fff;}
+.reminder-stop{background:#fee2e2;color:#991b1b;}
+.reminder-test{background:#f1f5f9;color:#0f172a;}
+.punch-alarm-banner{
+  position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:5000;
+  width:min(520px,calc(100% - 28px));padding:16px;border-radius:26px;
+  background:linear-gradient(135deg,#fff7ed,#ffffff);border:1px solid #fed7aa;
+  box-shadow:0 24px 60px rgba(15,23,42,.22);display:none;
+}
+.punch-alarm-banner.show{display:block;animation:alarmPop .2s ease;}
+@keyframes alarmPop{from{transform:translateX(-50%) translateY(10px);opacity:.3}to{transform:translateX(-50%) translateY(0);opacity:1}}
+.punch-alarm-head{display:flex;gap:12px;align-items:center;}
+.punch-alarm-icon{width:48px;height:48px;border-radius:18px;background:#ffedd5;color:#ea580c;display:grid;place-items:center;animation:alarmShake .7s infinite;}
+.punch-alarm-icon .material-icons{font-size:30px;}
+@keyframes alarmShake{0%,100%{transform:rotate(0)}25%{transform:rotate(-8deg)}75%{transform:rotate(8deg)}}
+.punch-alarm-title{font-size:16px;font-weight:950;color:#7c2d12;}
+.punch-alarm-sub{font-size:13px;font-weight:750;color:#9a3412;margin-top:3px;line-height:1.35;}
+.punch-alarm-buttons{display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap;}
+.punch-alarm-buttons button{border:0;border-radius:999px;padding:10px 13px;font-weight:950;cursor:pointer;}
+#alarmPunchNow{background:#16a34a;color:#fff;}
+#alarmSnooze{background:#2563eb;color:#fff;}
+#alarmClose{background:#e2e8f0;color:#0f172a;}
+@media(max-width:820px){.reminder-grid{grid-template-columns:1fr}.punch-alarm-banner{bottom:92px}.menu-item.settings-menu{margin-top:8px}}
+
   </style>
 </head>
 <body>
@@ -1674,6 +1722,8 @@ body{
     <div class="menu-item" data-nav="emp_qr_punch" data-feature-key="emp_qr_punch,qr_scan,qr_attendance,qr,scan"><span class="material-icons">qr_code_scanner</span> QR Scan</div>
     <div class="menu-item notice-direct" data-nav="notice"><span class="material-icons">campaign</span> Notice</div>
     <div class="menu-item" data-nav="profile" data-feature-key="profile"><span class="material-icons">person</span> Profile</div>
+    <div class="menu-item settings-menu" data-nav="settings"><span class="material-icons">settings</span> Settings</div>
+    <div class="menu-item logout-menu" data-nav="logout"><span class="material-icons">logout</span> Logout</div>
   </div>
 </div>
 
@@ -1832,6 +1882,117 @@ body{
   </div>
 </div>
 
+
+<div class="screen-modal" id="reminderSettingsModal">
+  <div class="screen-card">
+    <div class="screen-head">
+      <div>
+        <div class="screen-title">Punch Reminder Settings</div>
+        <div class="screen-sub">Roster start hone ke baad agar punch-in nahi hua to mobile vibration/ring jaisa alarm chalega.</div>
+      </div>
+      <button class="screen-close" id="reminderCloseBtn" type="button">Close</button>
+    </div>
+
+    <div class="reminder-grid">
+      <div class="reminder-field">
+        <label>Reminder ON/OFF</label>
+        <select id="reminderEnabled">
+          <option value="yes">ON</option>
+          <option value="no">OFF</option>
+        </select>
+      </div>
+      <div class="reminder-field">
+        <label>Roster start ke baad</label>
+        <select id="reminderDelay">
+          <option value="0">Exactly shift start par</option>
+          <option value="5">5 min baad</option>
+          <option value="10">10 min baad</option>
+          <option value="15">15 min baad</option>
+          <option value="30">30 min baad</option>
+        </select>
+      </div>
+      <div class="reminder-field">
+        <label>Alarm band hone ka time</label>
+        <input type="time" id="reminderUntilTime">
+      </div>
+      <div class="reminder-field">
+        <label>Snooze</label>
+        <select id="reminderSnooze">
+          <option value="5">5 min</option>
+          <option value="10">10 min</option>
+          <option value="15">15 min</option>
+          <option value="30">30 min</option>
+        </select>
+      </div>
+      <div class="reminder-field">
+        <label>Built-in sound</label>
+        <select id="reminderTone">
+          <option value="classic">Classic Ring</option>
+          <option value="soft">Soft Beep</option>
+          <option value="urgent">Urgent Alarm</option>
+          <option value="none">Only Vibration</option>
+        </select>
+      </div>
+      <div class="reminder-field">
+        <label>Own song / ringtone</label>
+        <input type="file" id="reminderSongFile" accept="audio/*">
+      </div>
+    </div>
+
+    <div class="reminder-note">
+      Note: Browser security ke wajah se alarm tabhi bajega jab PWA/browser app open ya recent active ho. Fully closed app me real push alarm ke liye server push notification setup alag se chahiye.
+    </div>
+
+    <div class="reminder-actions">
+      <button class="reminder-test" id="reminderTestBtn" type="button">Test Ring</button>
+      <button class="reminder-stop" id="reminderStopBtn" type="button">Stop Ring</button>
+      <button class="reminder-save" id="reminderSaveBtn" type="button">Save Settings</button>
+    </div>
+  </div>
+</div>
+
+<div class="punch-alarm-banner" id="punchAlarmBanner">
+  <div class="punch-alarm-head">
+    <div class="punch-alarm-icon"><span class="material-icons">notifications_active</span></div>
+    <div>
+      <div class="punch-alarm-title">Punch In pending</div>
+      <div class="punch-alarm-sub" id="punchAlarmText">Roster start ho gaya hai. Abhi tak punch-in nahi hua.</div>
+    </div>
+  </div>
+  <div class="punch-alarm-buttons">
+    <button id="alarmPunchNow" type="button">Punch In Now</button>
+    <button id="alarmSnooze" type="button">Snooze</button>
+    <button id="alarmClose" type="button">Close</button>
+  </div>
+</div>
+<audio id="customReminderAudio" loop preload="auto"></audio>
+
+
+
+<!--
+OPTIONAL SQL for Outside Punch + Admin Map Tracking:
+alter table public.employees add column if not exists allow_outside_punch boolean default false;
+alter table public.attendance add column if not exists punch_in_accuracy_meters numeric;
+alter table public.attendance add column if not exists punch_out_accuracy_meters numeric;
+alter table public.attendance add column if not exists punch_in_map_url text;
+alter table public.attendance add column if not exists punch_out_map_url text;
+alter table public.attendance add column if not exists is_outside_punch boolean default false;
+alter table public.attendance add column if not exists outside_punch_allowed boolean default false;
+alter table public.attendance add column if not exists geo_tag_location text;
+alter table public.attendance add column if not exists google_map_url text;
+create table if not exists public.employee_live_locations (
+  id uuid primary key default gen_random_uuid(),
+  org_id uuid, org_code text, branch_id uuid, employee_id uuid, emp_code text, employee_name text,
+  attendance_id uuid, lat numeric, lng numeric, accuracy_meters numeric,
+  distance_meters numeric, radius_meters numeric, outside_radius boolean default false,
+  map_url text, location_url text, source text, device_id text,
+  captured_at timestamptz default now(), created_at timestamptz default now()
+);
+-- Admin side me allow_outside_punch=true karne ke baad employee radius ke bahar bhi punch kar sakta hai.
+-- Admin map ke liye attendance.google_map_url / punch_in_map_url / punch_out_map_url open karein.
+-- Live tracking table: employee_live_locations.
+-- RLS policy/grants apne project ke hisab se add karna hoga.
+-->
 
 <!--
 OPTIONAL SQL if you want old_device_id tracking in Supabase:
@@ -2069,7 +2230,7 @@ function loadLogin(){
   return fixed;
 }
 let login = loadLogin();
-let state = { org:null, branch:null, emp:null, roster:null, attendance:null, features:[], device:null, locked:false, distance:null };
+let state = { org:null, branch:null, emp:null, roster:null, attendance:null, features:[], device:null, locked:false, distance:null, locationWatchId:null, trackingActive:false, outsidePermission:null, outsidePermissionChecked:false };
 
 function $(id){ return document.getElementById(id); }
 function todayISO(){ return new Date().toISOString().slice(0,10); }
@@ -2364,16 +2525,315 @@ function getPosition(){
     navigator.geolocation.getCurrentPosition(resolve,reject,{enableHighAccuracy:true,timeout:15000,maximumAge:30000});
   });
 }
-async function verifyGeo(){
+function truthyFlag(v){
+  if(v === true || v === 1) return true;
+  const s = String(v ?? '').trim().toLowerCase();
+  return ['true','1','yes','y','on','allow','allowed','enabled'].includes(s);
+}
+function isOutsidePunchAllowed(){
+  // IMPORTANT: feature ON ko outside permission mat mano. Permission sirf admin DB flag/RPC/table se aayegi.
+  const cached = state.outsidePermission;
+  if(cached && cached.checked === true) return !!cached.allowed;
+
+  const emp = state.emp || {};
+  const org = state.org || {};
+  const branch = state.branch || {};
+  const device = state.device || {};
+
+  return truthyFlag(emp.allow_outside_punch) ||
+    truthyFlag(emp.geo_override_enabled) ||
+    truthyFlag(emp.geofence_override_enabled) ||
+    truthyFlag(emp.field_duty_enabled) ||
+    truthyFlag(emp.outside_punch_allowed) ||
+    truthyFlag(emp.outside_allowed) ||
+    truthyFlag(device.allow_outside_punch) ||
+    truthyFlag(device.outside_punch_allowed) ||
+    truthyFlag(org.allow_outside_punch) ||
+    truthyFlag(org.outside_punch_allowed) ||
+    truthyFlag(branch.allow_outside_punch) ||
+    truthyFlag(branch.outside_punch_allowed);
+}
+function outsidePermissionResult(allowed, source, reason, row){
+  state.outsidePermission = { checked:true, allowed:!!allowed, source:source || 'unknown', reason:reason || '', row:row || null, checked_at:new Date().toISOString() };
+  state.outsidePermissionChecked = true;
+  return state.outsidePermission;
+}
+function permissionRowAllowed(row){
+  if(!row) return false;
+  const status = String(row.status || row.permission_status || 'active').toLowerCase();
+  if(['blocked','rejected','inactive','disabled','off','false','0'].includes(status)) return false;
+  if(row.enabled !== undefined && !truthyFlag(row.enabled)) return false;
+  const from = row.valid_from || row.from_date || row.start_date;
+  const to = row.valid_to || row.to_date || row.end_date;
+  const now = new Date();
+  if(from && new Date(from) > now) return false;
+  if(to){ const end = new Date(to); end.setHours(23,59,59,999); if(end < now) return false; }
+  return truthyFlag(row.allow_outside_punch) || truthyFlag(row.allowed) || truthyFlag(row.outside_allowed) || truthyFlag(row.allow_outside) || truthyFlag(row.outside_punch_allowed);
+}
+function permissionRowMatches(row){
+  if(!row) return false;
+  const empId = String(state.emp?.id || login.emp_id || localStorage.getItem('emp_id') || '').trim();
+  const empCode = String(state.emp?.emp_code || login.emp_code || '').trim().toUpperCase();
+  const rowEmpId = String(row.employee_id || row.emp_id || row.staff_id || '').trim();
+  const rowEmpCode = String(row.emp_code || row.employee_code || row.staff_code || '').trim().toUpperCase();
+  const allStaff = truthyFlag(row.apply_to_all) || truthyFlag(row.all_staff) || truthyFlag(row.is_global) || String(row.scope || '').toLowerCase().includes('all');
+  // employee-specific permission me branch mismatch ignore kiya gaya hai, kyunki admin panel kabhi branch_id blank/old bhej deta hai.
+  return allStaff || (!!empId && rowEmpId === empId) || (!!empCode && rowEmpCode === empCode) || (!rowEmpId && !rowEmpCode);
+}
+async function fetchOutsidePunchPermission(force=false){
+  if(!force && state.outsidePermission?.checked === true) return state.outsidePermission;
+
+  const orgId = state.org?.id || localStorage.getItem('org_id') || login.org_id || null;
+  const orgCode = state.org?.org_code || login.org_code || localStorage.getItem('org_code') || null;
+  const empId = state.emp?.id || localStorage.getItem('emp_id') || login.emp_id || null;
+  const empCode = state.emp?.emp_code || login.emp_code || localStorage.getItem('emp_code') || null;
+  const branchId = state.branch?.id || localStorage.getItem('branch_id') || null;
+
+  // 1) Main SQL RPC. Ye sabse trusted hai.
+  try{
+    const { data, error } = await supabaseClient.rpc('app_get_outside_punch_permission', {
+      p_org_id: orgId,
+      p_org_code: orgCode,
+      p_employee_id: empId,
+      p_emp_code: empCode,
+      p_branch_id: branchId
+    });
+    if(!error && data){
+      const allowed = truthyFlag(data.allowed) || truthyFlag(data.allow_outside) || truthyFlag(data.outside_allowed) || truthyFlag(data.allow_outside_punch);
+      if(allowed) return outsidePermissionResult(true, data.source || 'rpc', data.reason || '', data);
+      // false ko cache mat karo; neeche employee/table fallback bhi check karega.
+    }
+  }catch(e){ console.warn('outside permission rpc skipped:', e.message || e); }
+
+  // 2) employees table fallback. Agar admin employee profile par allow karta hai to yahan se true milega.
+  try{
+    if(empId){
+      const { data } = await supabaseClient.from('employees').select('*').eq('id', empId).maybeSingle();
+      if(permissionRowAllowed(data)){
+        state.emp = Object.assign({}, state.emp || {}, data || {});
+        return outsidePermissionResult(true, 'employees', data?.outside_punch_reason || data?.reason || '', data);
+      }
+    }
+  }catch(e){ console.warn('employee outside permission skipped:', e.message || e); }
+
+  // 3) permission table fallback by org_id/org_code, then JS matching.
+  async function readPermRowsBy(col, val){
+    if(!val) return [];
+    try{
+      const { data, error } = await supabaseClient.from('employee_outside_punch_permissions').select('*').eq(col, val);
+      if(error) return [];
+      return Array.isArray(data) ? data : [];
+    }catch(e){ return []; }
+  }
+  const rows = [
+    ...(await readPermRowsBy('org_id', orgId)),
+    ...(await readPermRowsBy('org_code', orgCode))
+  ];
+  const matched = rows.find(r => permissionRowMatches(r) && permissionRowAllowed(r));
+  if(matched){
+    return outsidePermissionResult(true, truthyFlag(matched.apply_to_all) ? 'permission_table_all_staff' : 'permission_table_employee', matched.reason || matched.remarks || '', matched);
+  }
+
+  return outsidePermissionResult(false, 'not_allowed', 'Outside punch permission OFF', null);
+}
+function googleMapLink(lat,lng){
+  return `https://www.google.com/maps?q=${Number(lat).toFixed(7)},${Number(lng).toFixed(7)}`;
+}
+async function reverseGeoLabel(lat,lng){
+  /* Browser-only code me API key nahi hai, isliye exact address ke bajay exact Google Maps link save hota hai.
+     Admin map par open karke exact jagah dekh sakta hai. */
+  return googleMapLink(lat,lng);
+}
+async function verifyGeo(punchKind='punch'){
   const branch = state.branch;
   if(!branch?.lat || !branch?.lng) throw new Error('Branch lat/lng org_branches table me missing hai');
   const pos = await getPosition();
   const lat = pos.coords.latitude, lng = pos.coords.longitude;
+  const accuracy = Math.round(pos.coords.accuracy || 0);
   const distance = Math.round(haversineMeters(lat, lng, Number(branch.lat), Number(branch.lng)));
+  const radius = Number(branch.radius_meters || 0);
+  const outside = radius > 0 && distance > radius;
+  const perm = outside ? await fetchOutsidePunchPermission(true) : await fetchOutsidePunchPermission(false);
+  const outsideAllowed = outside ? !!perm.allowed : false;
+  const map_url = googleMapLink(lat,lng);
+  const location_label = await reverseGeoLabel(lat,lng);
+
   state.distance = distance;
-  $('distanceInfo').innerText = `${distance}m / ${branch.radius_meters}m`;
-  if(distance > Number(branch.radius_meters)) throw new Error(`Range ke bahar: ${distance}m. Branch radius ${branch.radius_meters}m hai.`);
-  return { lat, lng, distance };
+  $('distanceInfo').innerText = `${distance}m / ${branch.radius_meters}m${outside ? (outsideAllowed ? ' • Outside Allowed' : ' • Outside Not Allowed') : ''}`;
+
+  if(outside && !outsideAllowed){
+    const label = punchKind === 'out' ? 'Outside Punch Out Not Allowed' : punchKind === 'in' ? 'Outside Punch In Not Allowed' : 'Outside Punch Not Allowed';
+    throw new Error(`${label}. Distance ${distance}m hai, branch radius ${branch.radius_meters}m hai. Admin permission OFF hai.`);
+  }
+  return { lat, lng, accuracy, distance, radius, outside, outsideAllowed, outsidePermissionSource:perm.source, outsidePermissionReason:perm.reason, map_url, location_label, captured_at:new Date().toISOString() };
+}
+
+async function safeTablePatch(table, id, payload){
+  let data = {...payload};
+  for(let i=0;i<30;i++){
+    const res = await supabaseClient.from(table).update(data).eq('id', id).select('*').maybeSingle();
+    if(!res.error) return res.data;
+    const msg = String(res.error.message || '').toLowerCase();
+    const m = msg.match(/could not find the '([^']+)' column/i) || msg.match(/column [\"']?([a-z0-9_]+)[\"']?/i);
+    if(m && data[m[1]] !== undefined){
+      delete data[m[1]];
+      continue;
+    }
+    console.warn(`${table} patch skipped:`, res.error.message);
+    return null;
+  }
+  return null;
+}
+async function safeTableInsert(table, payload){
+  let data = {...payload};
+  for(let i=0;i<30;i++){
+    const res = await supabaseClient.from(table).insert(data).select('*').maybeSingle();
+    if(!res.error) return res.data;
+    const msg = String(res.error.message || '').toLowerCase();
+    const m = msg.match(/could not find the '([^']+)' column/i) || msg.match(/column [\"']?([a-z0-9_]+)[\"']?/i);
+    if(m && data[m[1]] !== undefined){
+      delete data[m[1]];
+      continue;
+    }
+    if(msg.includes('does not exist') || msg.includes('schema cache') || msg.includes('not found')){
+      console.warn(`${table} insert skipped:`, res.error.message);
+      return null;
+    }
+    throw new Error(res.error.message);
+  }
+  return null;
+}
+function rpcReturnedError(data){
+  return data && data.ok === false;
+}
+function readablePunchError(data, fallback='Punch failed'){
+  const code = String(data?.error || data?.message || fallback);
+  if(code.includes('OUTSIDE_PUNCH_IN_NOT_ALLOWED')) return 'Outside Punch In Not Allowed';
+  if(code.includes('OUTSIDE_PUNCH_OUT_NOT_ALLOWED')) return 'Outside Punch Out Not Allowed';
+  if(code.includes('OUTSIDE_GEOFENCE')) return 'Outside Punch Not Allowed';
+  if(code.includes('GPS_REQUIRED')) return 'GPS location required';
+  return data?.message || code;
+}
+async function savePunchGeoTag(kind, geo, row){
+  const attendanceId = row?.id || state.attendance?.id;
+  if(!attendanceId || !geo) return;
+  const prefix = kind === 'out' ? 'punch_out' : 'punch_in';
+  const note = `${kind === 'out' ? 'Punch Out' : 'Punch In'} GeoTag: ${geo.map_url} | distance ${geo.distance}m | accuracy ${geo.accuracy || 0}m | ${geo.outside ? 'OUTSIDE_RADIUS' : 'INSIDE_RADIUS'}`;
+  const payload = {
+    [`${prefix}_lat`]: geo.lat,
+    [`${prefix}_lng`]: geo.lng,
+    [`${prefix}_distance_meters`]: geo.distance,
+    [`${prefix}_accuracy_meters`]: geo.accuracy || null,
+    [`${prefix}_map_url`]: geo.map_url,
+    [`${prefix}_location_url`]: geo.map_url,
+    [`${prefix}_location`]: geo.location_label,
+    [`${prefix}_outside_radius`]: !!geo.outside,
+    [`${prefix}_captured_at`]: geo.captured_at,
+    is_outside_punch: !!geo.outside,
+    outside_punch_allowed: !!geo.outsideAllowed,
+    geo_tag_location: geo.map_url,
+    google_map_url: geo.map_url,
+    location: geo.map_url,
+    ward_location: geo.map_url,
+    remarks: note,
+    updated_at: new Date().toISOString()
+  };
+  const patched = await safeTablePatch('attendance', attendanceId, payload);
+  if(patched) state.attendance = patched;
+}
+async function insertLiveLocation(geo, reason='live_tracking'){
+  if(!state.emp?.id || !state.org?.id || !geo) return;
+  const payload = {
+    org_id: state.org.id,
+    org_code: state.org.org_code || login.org_code,
+    branch_id: state.branch?.id || localStorage.getItem('branch_id') || null,
+    employee_id: state.emp.id,
+    emp_code: state.emp.emp_code || login.emp_code,
+    employee_name: state.emp.full_name || state.emp.employee_name || login.emp_code,
+    attendance_id: state.attendance?.id || null,
+    lat: geo.lat,
+    lng: geo.lng,
+    accuracy_meters: geo.accuracy || null,
+    distance_meters: geo.distance,
+    radius_meters: geo.radius,
+    outside_radius: !!geo.outside,
+    map_url: geo.map_url,
+    location_url: geo.map_url,
+    captured_at: geo.captured_at || new Date().toISOString(),
+    source: reason,
+    device_id: getDeviceId()
+  };
+  await safeTableInsert('employee_live_locations', payload).catch(e => {
+    console.warn('live location save skipped:', e.message || e);
+  });
+}
+function startDutyTracking(){
+  if(state.locationWatchId || !navigator.geolocation) return;
+  state.trackingActive = true;
+  state.locationWatchId = navigator.geolocation.watchPosition(async pos => {
+    try{
+      if(!state.attendance?.punch_in || state.attendance?.punch_out) return stopDutyTracking();
+      const branch = state.branch;
+      if(!branch?.lat || !branch?.lng) return;
+      const lat = pos.coords.latitude, lng = pos.coords.longitude;
+      const distance = Math.round(haversineMeters(lat,lng,Number(branch.lat),Number(branch.lng)));
+      const radius = Number(branch.radius_meters || 0);
+      const geo = {
+        lat,lng,
+        accuracy:Math.round(pos.coords.accuracy || 0),
+        distance,
+        radius,
+        outside:radius > 0 && distance > radius,
+        outsideAllowed:isOutsidePunchAllowed(),
+        map_url:googleMapLink(lat,lng),
+        location_label:googleMapLink(lat,lng),
+        captured_at:new Date().toISOString()
+      };
+      await insertLiveLocation(geo,'duty_live_tracking');
+    }catch(e){ console.warn('tracking skipped:', e.message || e); }
+  }, err => console.warn('live tracking location error:', err.message), {enableHighAccuracy:true,timeout:20000,maximumAge:60000});
+  showToast('Duty live geo tracking started. Admin map par location dekh sakta hai.');
+}
+function stopDutyTracking(){
+  if(state.locationWatchId && navigator.geolocation){
+    navigator.geolocation.clearWatch(state.locationWatchId);
+  }
+  state.locationWatchId = null;
+  state.trackingActive = false;
+}
+async function fallbackDirectPunch(kind, geo){
+  const now = new Date().toISOString();
+  const isIn = kind === 'in';
+  const base = {
+    org_id: state.org?.id || localStorage.getItem('org_id') || null,
+    org_code: state.org?.org_code || login.org_code,
+    branch_id: state.branch?.id || localStorage.getItem('branch_id') || null,
+    employee_id: state.emp?.id || localStorage.getItem('emp_id') || null,
+    emp_code: state.emp?.emp_code || login.emp_code,
+    employee_name: state.emp?.full_name || state.emp?.employee_name || login.emp_code,
+    attendance_date: todayISO(),
+    status: isIn ? 'punched_in' : 'present',
+    source: 'employee_outside_geo',
+    attendance_source: 'employee_outside_geo',
+    client_event_id: uuid(),
+    device_id: getDeviceId(),
+    is_outside_punch: !!geo.outside,
+    outside_punch_allowed: !!geo.outsideAllowed,
+    google_map_url: geo.map_url,
+    geo_tag_location: geo.map_url,
+    location: geo.map_url,
+    remarks: `${isIn ? 'Punch In' : 'Punch Out'} outside/admin geo override ${geo.map_url}`,
+    updated_at: now
+  };
+  if(isIn){
+    Object.assign(base,{punch_in:now,punch_in_time:now,punch_in_lat:geo.lat,punch_in_lng:geo.lng,punch_in_distance_meters:geo.distance});
+    const inserted = await safeTableInsert('attendance', base);
+    if(!inserted) throw new Error('Attendance insert failed. SQL patch run karke schema reload karein.');
+    return inserted;
+  }
+  if(!state.attendance?.id) throw new Error('Punch Out fallback ke liye attendance id nahi mila.');
+  Object.assign(base,{punch_out:now,punch_out_time:now,punch_out_lat:geo.lat,punch_out_lng:geo.lng,punch_out_distance_meters:geo.distance});
+  return await safeTablePatch('attendance', state.attendance.id, base);
 }
 
 function getFeatureMap(){
@@ -2520,6 +2980,8 @@ async function loadData(){
     state.roster = data.roster;
     state.attendance = data.attendance;
     state.features = data.features || [];
+    state.outsidePermission = null;
+    await fetchOutsidePunchPermission(true).catch(e => console.warn('outside permission load skipped:', e.message || e));
 
     paintEmployee();
     paintRoster();
@@ -2527,6 +2989,7 @@ async function loadData(){
     paintAttendance();
     paintFeatures();
     paintFaceAttendanceCard();
+    schedulePunchReminder();
     $('lastSync').innerText = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit', second:'2-digit'});
   }catch(e){
     console.error(e);
@@ -2658,8 +3121,9 @@ async function punchIn(){
     return showToast('Today duty is already completed.', 'warn');
   }
   if(!state.roster) return showToast('Today roster was not found.', 'error');
-  const geo = await verifyGeo();
-  const { data, error } = await supabaseClient.rpc('app_punch_in', {
+  const geo = await verifyGeo('in');
+  let data = null;
+  const { data:rpcData, error } = await supabaseClient.rpc('app_punch_in', {
     p_org_code: login.org_code,
     p_emp_code: login.emp_code,
     p_lat: geo.lat,
@@ -2668,9 +3132,25 @@ async function punchIn(){
     p_client_event_id: uuid(),
     p_device_id: getDeviceId()
   });
-  if(error) throw new Error(error.message);
+  if(error){
+    const msg = String(error.message || '').toLowerCase();
+    if(msg.includes('could not find') || msg.includes('schema cache') || msg.includes('pgrst202') || msg.includes('range')){
+      data = await fallbackDirectPunch('in', geo);
+    }else{
+      throw new Error(error.message);
+    }
+  }else if(rpcReturnedError(rpcData)){
+    throw new Error(readablePunchError(rpcData, 'Punch In failed'));
+  }else{
+    data = rpcData;
+  }
   state.attendance = data;
-  showToast(data.late_minutes > 0 ? `Punch In saved. Late ${data.late_minutes} min` : 'Punch In saved.');
+  await savePunchGeoTag('in', geo, data);
+  await insertLiveLocation(geo, geo.outside ? 'outside_punch_in' : 'punch_in');
+  startDutyTracking();
+  const outsideMsg = geo.outside ? ` Outside geo saved: ${geo.distance}m. Admin map link saved.` : '';
+  stopPunchAlarm();
+  showToast((data?.late_minutes > 0 ? `Punch In saved. Late ${data.late_minutes} min.` : 'Punch In saved.') + outsideMsg, geo.outside ? 'warn' : 'success');
   await loadData();
 }
 async function punchOut(){
@@ -2688,8 +3168,9 @@ async function punchOut(){
     ? 'Your duty time is complete. Do you want to Punch Out?'
     : 'Your duty time is not complete. Do you still want to Punch Out?');
   if(!ok) return;
-  const geo = await verifyGeo();
-  const { data, error } = await supabaseClient.rpc('app_punch_out', {
+  const geo = await verifyGeo('out');
+  let data = null;
+  const { data:rpcData, error } = await supabaseClient.rpc('app_punch_out', {
     p_org_code: login.org_code,
     p_emp_code: login.emp_code,
     p_lat: geo.lat,
@@ -2698,16 +3179,31 @@ async function punchOut(){
     p_client_event_id: uuid(),
     p_device_id: getDeviceId()
   });
-  if(error) throw new Error(error.message);
+  if(error){
+    const msg = String(error.message || '').toLowerCase();
+    if(msg.includes('could not find') || msg.includes('schema cache') || msg.includes('pgrst202') || msg.includes('range')){
+      data = await fallbackDirectPunch('out', geo);
+    }else{
+      throw new Error(error.message);
+    }
+  }else if(rpcReturnedError(rpcData)){
+    throw new Error(readablePunchError(rpcData, 'Punch Out failed'));
+  }else{
+    data = rpcData;
+  }
   state.attendance = data;
-  const statusMsg = data.status === 'present'
+  await savePunchGeoTag('out', geo, data);
+  await insertLiveLocation(geo, geo.outside ? 'outside_punch_out' : 'punch_out');
+  stopDutyTracking();
+  const statusMsg = data?.status === 'present'
     ? 'Punch Out saved. Present complete.'
-    : data.status === 'half_day'
+    : data?.status === 'half_day'
       ? 'Punch Out saved. Half Day mark.'
-      : data.status === 'absent'
+      : data?.status === 'absent'
         ? 'Punch Out saved. Half se kam duty, Absent mark.'
         : 'Punch Out saved.';
-  showToast(statusMsg, data.status === 'absent' ? 'warn' : 'success');
+  const outsideMsg = geo.outside ? ` Outside geo saved: ${geo.distance}m. Admin map link saved.` : '';
+  showToast(statusMsg + outsideMsg, (data?.status === 'absent' || geo.outside) ? 'warn' : 'success');
   await loadData();
 }
 
@@ -3030,6 +3526,8 @@ document.addEventListener('click', (ev) => {
   const nav = el.dataset.nav || el.dataset.mobile || '';
   const text = (el.innerText || '').toLowerCase();
 
+  if(nav === 'logout') return doEmployeeLogout();
+  if(nav === 'settings') return openReminderSettings();
   if(nav === 'notice') return openNoticePage();
   if(nav) return openEmployeeModule(nav);
 
@@ -3074,6 +3572,275 @@ document.querySelectorAll('.sidebar .menu-item').forEach(el => {
 document.getElementById('moduleCloseBtn').addEventListener('click', () => $('moduleScreen').classList.remove('show'));
 document.getElementById('recheckDeviceBtn').addEventListener('click', () => loadData());
 
+
+
+
+
+/* ==================================================
+   LOGOUT + ROSTER BASED PUNCH-IN REMINDER ALARM
+   - Settings menu opens reminder settings.
+   - Logout clears employee session and goes back to login screen.
+   - Reminder rings/vibrates if roster start ho gaya aur punch-in nahi hua.
+================================================== */
+const REMINDER_SETTINGS_KEY = 'inlist_punch_reminder_settings_v1';
+let punchReminderTimer = null;
+let punchReminderInterval = null;
+let alarmOscillator = null;
+let alarmAudioContext = null;
+let customReminderObjectUrl = '';
+let alarmActive = false;
+
+function getDefaultReminderUntil(){
+  const r = state.roster;
+  if(r?.shift_start){
+    const d = rosterDateTime(r.roster_date || todayISO(), r.shift_start);
+    d.setMinutes(d.getMinutes() + 30);
+    return String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+  }
+  return '10:30';
+}
+
+function loadReminderSettings(){
+  const saved = safeJsonParse(localStorage.getItem(REMINDER_SETTINGS_KEY)) || {};
+  return {
+    enabled: saved.enabled !== false,
+    delayMinutes: Number.isFinite(Number(saved.delayMinutes)) ? Number(saved.delayMinutes) : 0,
+    untilTime: saved.untilTime || getDefaultReminderUntil(),
+    snoozeMinutes: Number.isFinite(Number(saved.snoozeMinutes)) ? Number(saved.snoozeMinutes) : 5,
+    tone: saved.tone || 'classic'
+  };
+}
+
+function saveReminderSettings(settings){
+  localStorage.setItem(REMINDER_SETTINGS_KEY, JSON.stringify(settings));
+}
+
+function rosterDateTime(dateValue, timeValue){
+  const datePart = String(dateValue || todayISO()).slice(0,10);
+  const t = String(timeValue || '00:00').slice(0,5);
+  const [hh, mm] = t.split(':').map(v => parseInt(v, 10));
+  const d = new Date(datePart + 'T00:00:00');
+  d.setHours(Number.isNaN(hh) ? 0 : hh, Number.isNaN(mm) ? 0 : mm, 0, 0);
+  return d;
+}
+
+function getReminderUntilDate(settings){
+  const datePart = state.roster?.roster_date || todayISO();
+  return rosterDateTime(datePart, settings.untilTime || getDefaultReminderUntil());
+}
+
+function hasPunchedInToday(){
+  return !!state.attendance?.punch_in;
+}
+
+function shouldRunPunchReminder(){
+  const settings = loadReminderSettings();
+  if(!settings.enabled || state.locked || !state.roster || hasPunchedInToday()) return false;
+  const shiftStart = rosterDateTime(state.roster.roster_date || todayISO(), state.roster.shift_start);
+  shiftStart.setMinutes(shiftStart.getMinutes() + Number(settings.delayMinutes || 0));
+  const until = getReminderUntilDate(settings);
+  const now = new Date();
+  return now >= shiftStart && now <= until;
+}
+
+function openReminderSettings(){
+  const modal = $('reminderSettingsModal');
+  if(!modal) return;
+  const settings = loadReminderSettings();
+  $('reminderEnabled').value = settings.enabled ? 'yes' : 'no';
+  $('reminderDelay').value = String(settings.delayMinutes || 0);
+  $('reminderUntilTime').value = settings.untilTime || getDefaultReminderUntil();
+  $('reminderSnooze').value = String(settings.snoozeMinutes || 5);
+  $('reminderTone').value = settings.tone || 'classic';
+  modal.classList.add('show');
+}
+
+function closeReminderSettings(){
+  $('reminderSettingsModal')?.classList.remove('show');
+}
+
+function startVibration(){
+  if(navigator.vibrate){
+    try{ navigator.vibrate([700, 350, 700, 350, 1200]); }catch(e){}
+  }
+}
+
+function stopVibration(){
+  if(navigator.vibrate){
+    try{ navigator.vibrate(0); }catch(e){}
+  }
+}
+
+function playBuiltInTone(tone){
+  if(tone === 'none') return;
+  try{
+    alarmAudioContext = alarmAudioContext || new (window.AudioContext || window.webkitAudioContext)();
+    if(alarmAudioContext.state === 'suspended') alarmAudioContext.resume();
+    alarmOscillator = alarmAudioContext.createOscillator();
+    const gain = alarmAudioContext.createGain();
+    const tones = {
+      classic: { type:'sine', freq:880, gain:.13 },
+      soft: { type:'triangle', freq:520, gain:.08 },
+      urgent: { type:'square', freq:980, gain:.10 }
+    };
+    const cfg = tones[tone] || tones.classic;
+    alarmOscillator.type = cfg.type;
+    alarmOscillator.frequency.value = cfg.freq;
+    gain.gain.value = cfg.gain;
+    alarmOscillator.connect(gain);
+    gain.connect(alarmAudioContext.destination);
+    alarmOscillator.start();
+  }catch(e){ console.warn('Alarm sound blocked until user interaction:', e.message); }
+}
+
+function stopBuiltInTone(){
+  try{ if(alarmOscillator) alarmOscillator.stop(); }catch(e){}
+  alarmOscillator = null;
+}
+
+function startPunchAlarm(testMode=false){
+  if(alarmActive && !testMode) return;
+  const settings = loadReminderSettings();
+  alarmActive = true;
+  const banner = $('punchAlarmBanner');
+  const text = $('punchAlarmText');
+  if(text){
+    const until = settings.untilTime || getDefaultReminderUntil();
+    text.innerText = testMode
+      ? 'Test alarm chal raha hai. Sound/vibration check kar lo.'
+      : `Roster start ho gaya hai. Punch-in pending hai. Alarm ${until} tak baj sakta hai.`;
+  }
+  banner?.classList.add('show');
+
+  const customAudio = $('customReminderAudio');
+  if(customAudio && customAudio.src){
+    customAudio.loop = true;
+    customAudio.play().catch(() => playBuiltInTone(settings.tone));
+  }else{
+    playBuiltInTone(settings.tone);
+  }
+  startVibration();
+
+  clearInterval(punchReminderInterval);
+  punchReminderInterval = setInterval(() => {
+    if(!alarmActive) return;
+    if(!testMode && (!shouldRunPunchReminder() || hasPunchedInToday())){
+      stopPunchAlarm();
+      return;
+    }
+    startVibration();
+  }, 5000);
+
+  if(testMode){
+    setTimeout(stopPunchAlarm, 8000);
+  }
+}
+
+function stopPunchAlarm(){
+  alarmActive = false;
+  clearInterval(punchReminderInterval);
+  punchReminderInterval = null;
+  stopVibration();
+  stopBuiltInTone();
+  const customAudio = $('customReminderAudio');
+  if(customAudio){ customAudio.pause(); customAudio.currentTime = 0; }
+  $('punchAlarmBanner')?.classList.remove('show');
+}
+
+function snoozePunchAlarm(){
+  const settings = loadReminderSettings();
+  stopPunchAlarm();
+  clearTimeout(punchReminderTimer);
+  punchReminderTimer = setTimeout(checkPunchReminderNow, Math.max(1, Number(settings.snoozeMinutes || 5)) * 60000);
+  showToast(`Reminder ${settings.snoozeMinutes || 5} min ke liye snooze hua.`, 'success');
+}
+
+function checkPunchReminderNow(){
+  if(shouldRunPunchReminder()){
+    startPunchAlarm(false);
+  }
+}
+
+function schedulePunchReminder(){
+  clearTimeout(punchReminderTimer);
+  stopPunchAlarm();
+  const settings = loadReminderSettings();
+  if(!settings.enabled || !state.roster || hasPunchedInToday()) return;
+
+  const start = rosterDateTime(state.roster.roster_date || todayISO(), state.roster.shift_start);
+  start.setMinutes(start.getMinutes() + Number(settings.delayMinutes || 0));
+  const until = getReminderUntilDate(settings);
+  const now = new Date();
+
+  if(now > until) return;
+  if(now >= start){
+    punchReminderTimer = setTimeout(checkPunchReminderNow, 1200);
+  }else{
+    punchReminderTimer = setTimeout(checkPunchReminderNow, Math.max(1000, start.getTime() - now.getTime()));
+  }
+}
+
+function saveReminderSettingsFromUi(){
+  const settings = {
+    enabled: $('reminderEnabled').value === 'yes',
+    delayMinutes: Number($('reminderDelay').value || 0),
+    untilTime: $('reminderUntilTime').value || getDefaultReminderUntil(),
+    snoozeMinutes: Number($('reminderSnooze').value || 5),
+    tone: $('reminderTone').value || 'classic'
+  };
+  saveReminderSettings(settings);
+  closeReminderSettings();
+  schedulePunchReminder();
+  showToast('Punch reminder settings saved.', 'success');
+}
+
+function handleReminderSongFile(file){
+  if(customReminderObjectUrl){ URL.revokeObjectURL(customReminderObjectUrl); customReminderObjectUrl = ''; }
+  const audio = $('customReminderAudio');
+  if(!file || !audio) return;
+  customReminderObjectUrl = URL.createObjectURL(file);
+  audio.src = customReminderObjectUrl;
+  showToast('Custom ringtone selected for this session.', 'success');
+}
+
+function doEmployeeLogout(){
+  const ok = window.confirm('Logout karna hai?');
+  if(!ok) return;
+  stopPunchAlarm();
+  clearTimeout(punchReminderTimer);
+  clearInterval(punchReminderInterval);
+  if(state.locationWatchId){
+    try{ navigator.geolocation.clearWatch(state.locationWatchId); }catch(e){}
+  }
+  [
+    'currentSession','inlistEmployeeSession','inlistSession','currentEmployee',STORAGE_KEY,
+    'org_id','org_code','orgCode','current_org_code','branch_id',
+    'emp_id','employee_id','emp_code','empCode','current_emp_code','return_page',
+    'last_employee_module'
+  ].forEach(k => { localStorage.removeItem(k); sessionStorage.removeItem(k); });
+  window.location.href = 'index.html';
+}
+
+function bindReminderControls(){
+  $('reminderCloseBtn')?.addEventListener('click', closeReminderSettings);
+  $('reminderSaveBtn')?.addEventListener('click', saveReminderSettingsFromUi);
+  $('reminderTestBtn')?.addEventListener('click', () => startPunchAlarm(true));
+  $('reminderStopBtn')?.addEventListener('click', stopPunchAlarm);
+  $('reminderSongFile')?.addEventListener('change', ev => handleReminderSongFile(ev.target.files && ev.target.files[0]));
+  $('alarmClose')?.addEventListener('click', stopPunchAlarm);
+  $('alarmSnooze')?.addEventListener('click', snoozePunchAlarm);
+  $('alarmPunchNow')?.addEventListener('click', () => {
+    stopPunchAlarm();
+    punchIn().catch(e => showToast(cleanDbError(e.message), 'error'));
+  });
+  $('reminderSettingsModal')?.addEventListener('click', ev => {
+    if(ev.target === $('reminderSettingsModal')) closeReminderSettings();
+  });
+}
+
+bindReminderControls();
+window.addEventListener('focus', checkPunchReminderNow);
+document.addEventListener('visibilitychange', () => { if(!document.hidden) checkPunchReminderNow(); });
 
 
 /* ==================================================
