@@ -106,6 +106,277 @@
       .pwa-install-btn { display: none !important; }
       body { padding-top: env(safe-area-inset-top); }
     }
+  
+/* ===== INLIST PREMIUM PURPLE LOGIN ===== */
+
+:root {
+  --primary: #6236f5;
+  --primary-dark: #3213ac;
+  --navy: #15143f;
+  --text: #17182c;
+}
+
+body {
+  background: linear-gradient(135deg, #e9dcff, #d9ddff);
+  padding: 20px;
+  min-height: 100dvh;
+}
+
+.orb {
+  display: none;
+}
+
+.login-card {
+  max-width: 480px;
+  width: 100%;
+  border-radius: 34px;
+  background: linear-gradient(180deg, #15143f, #29236b 40%, #e8e5ff);
+  padding-bottom: 18px;
+  box-shadow: 0 20px 60px #30227830;
+}
+
+.login-card .brand {
+  position: relative;
+  background: #15143f;
+  min-height: 285px;
+  padding: 40px 20px 150px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.login-card .brand::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 170px;
+  background: url("./inlist-office.png") center bottom / cover no-repeat;
+  z-index: -1;
+}
+
+.brand-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.brand-logo svg {
+  width: 60px;
+  height: 65px;
+}
+
+.login-card .brand h1 {
+  color: #fff;
+  font-size: 42px;
+  letter-spacing: 1px;
+  font-weight: 800;
+}
+
+.login-card .brand p {
+  color: #fff;
+  font-size: 15px;
+  margin-top: 5px;
+}
+
+.login-card .form-pane {
+  position: relative;
+  z-index: 3;
+  background: #faf9ff;
+  margin: -25px 15px 0;
+  padding: 26px 22px;
+  border-radius: 28px;
+  box-shadow: 0 12px 30px #32216a12;
+}
+
+.welcome-title {
+  font-size: 26px;
+  font-weight: 800;
+  color: #17182c;
+  margin-bottom: 5px;
+}
+
+.welcome-subtitle {
+  color: #55576e;
+  font-size: 15px;
+  margin-bottom: 24px;
+}
+
+.login-card .input-group {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.login-card .input-group input {
+  height: 54px;
+  border: 1.5px solid #d0cfdf;
+  border-radius: 15px;
+  background: #f8f7fc;
+  padding: 12px 44px 12px 47px;
+  font-size: 15px;
+  color: #202039;
+}
+
+.login-card .input-group input:focus {
+  border-color: #6236f5;
+  box-shadow: 0 0 0 3px #6236f51a;
+}
+
+.login-card input::placeholder {
+  color: #62647a;
+}
+
+.field-icon {
+  position: absolute;
+  top: 17px;
+  left: 16px;
+  width: 21px;
+  height: 21px;
+  color: #555971;
+  pointer-events: none;
+}
+
+.password-toggle {
+  position: absolute;
+  right: 13px;
+  top: 15px;
+  border: none;
+  background: transparent;
+  color: #555971;
+  cursor: pointer;
+}
+
+.password-toggle svg {
+  width: 23px;
+  height: 23px;
+}
+
+.login-options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 15px 0 20px;
+}
+
+.login-card .checkbox-group {
+  margin: 0;
+}
+
+.login-card .checkbox-group label {
+  color: #35364d;
+  font-size: 13px;
+}
+
+.login-card input[type="checkbox"] {
+  accent-color: #6236f5;
+  width: 18px;
+  height: 18px;
+}
+
+.login-card .link-btn {
+  color: #4317c8;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.login-card .btn-primary {
+  height: 57px;
+  border-radius: 19px;
+  background: linear-gradient(120deg, #7343ff, #3213ac);
+  font-size: 18px;
+  font-weight: 700;
+  box-shadow: 0 8px 18px #6236f52e;
+  margin-top: 0;
+}
+
+.login-card .btn-primary:active {
+  transform: scale(.98);
+}
+
+.biometric-row {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 20px 0;
+}
+
+.biometric-btn {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: #fff;
+  border: 1px solid #e5dfff;
+  color: #5128db;
+  box-shadow: 0 5px 15px #39217b12;
+  cursor: pointer;
+}
+
+.biometric-btn svg {
+  width: 34px;
+  height: 34px;
+}
+
+.register-row {
+  text-align: center;
+  color: #45465d;
+  font-size: 14px;
+  margin-top: 22px;
+}
+
+.modal-card h2,
+.modal-card h3,
+.input-group label,
+.radius-control span {
+  color: #4422b6;
+}
+
+.modal-buttons .primary-btn,
+.btn-primary {
+  background: linear-gradient(120deg, #7343ff, #3213ac);
+}
+
+.modal-card input:focus {
+  border-color: #6236f5;
+}
+
+.feature-item {
+  background: #f7f4ff;
+  border-color: #e8e0ff;
+}
+
+.feature-name {
+  color: #4422b6;
+}
+
+@media (max-width: 550px) {
+  body {
+    padding: 0;
+    align-items: flex-start;
+    background: #15143f;
+  }
+
+  .login-card {
+    max-width: 100%;
+    min-height: 100dvh;
+    border-radius: 0;
+    padding-bottom: max(24px, env(safe-area-inset-bottom));
+  }
+
+  .login-card .brand {
+    padding-top: max(35px, env(safe-area-inset-top));
+  }
+
+  .login-card .form-pane {
+    margin-left: 14px;
+    margin-right: 14px;
+    padding: 24px 20px;
+  }
+}
+
 
   </style>
 </head>
