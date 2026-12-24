@@ -24,3 +24,14 @@
 @media(max-width:650px){.dev-hero,.report-banner{flex-direction:column;align-items:stretch;padding:21px!important}.dev-hero-side{min-width:0}.dev-filters{justify-content:flex-start;width:100%}.company-mini{gap:12px}}
 
 .cal-general{--cal-dot:#4668bc;--cal-border:#b5c6eb;--cal-bg:#e7edff;--cal-fg:#294b99}.shift-time-inputs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.shift-time{margin:7px 0}.shift-time-inputs label{min-width:0}.shift-preview{display:flex;align-items:center;min-height:26px;margin:5px 0 6px}.shift-preview:empty{display:none}
+
+/* Compact inbox: only 40 messages are rendered, older pages use a cursor. */
+.inbox-toolbar{padding:0 2px 14px;border-bottom:1px solid var(--line,#e7e2ed);font-size:13px}
+.inbox-group{margin:18px 0 8px;padding:4px 8px;color:#655776;font-size:13px;font-weight:700}
+.inbox-card{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;background:#fff;border:0;border-bottom:1px solid #eee9f2;padding:14px 10px;text-align:left;color:inherit;cursor:pointer;min-height:70px}
+.inbox-card:hover,.inbox-card:focus-visible{background:#f4effb;outline:2px solid #9374bc;outline-offset:-2px}
+.inbox-card.unread{background:#f6f1ff}.inbox-indicator{width:8px;height:8px;border-radius:50%;background:transparent}.inbox-card.unread .inbox-indicator{background:#7334c1}
+.inbox-main{min-width:0;display:flex;flex-direction:column;gap:4px}.inbox-subject{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.unread .inbox-subject{font-weight:800;color:#502188}
+.inbox-preview{font-size:13px;color:#766b82;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.inbox-time{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12px;white-space:nowrap}.inbox-time small{color:#796b86;font-size:11px}
+.inbox-pagination{padding:18px 2px 0;flex-wrap:wrap}.inbox-detail{display:flex;flex-direction:column;gap:18px;margin:8px 0 22px}.inbox-body{padding:16px;border-radius:12px;background:#f9f7fc;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
+@media(max-width:560px){.inbox-card{grid-template-columns:6px minmax(0,1fr) minmax(70px,auto);gap:8px;padding:13px 6px}.inbox-time{font-size:11px;white-space:normal;text-align:right}.inbox-time small{font-size:10px}.inbox-preview{font-size:12px}.inbox-toolbar{flex-wrap:wrap}}
