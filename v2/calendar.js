@@ -13,7 +13,7 @@ const cap=(kind,k)=>((kind==='attendance'?ATT:ROST)[k]||['','neutral'])[0];
 export function calendarAccess(data,kind){const o=data.org;return !!(o?.features?.includes(kind)&&o.calendar_features?.includes(kind)&&(data.me.role!=='employee'||o.employee_calendar_features?.includes(kind)))}
 const validMonth=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v||'')&&v>='2000-01'&&v<='2100-01';
 export function myCalendarStaff(s,kind){const me=s.data.me,o=s.data.org;if(!calendarAccess(s.data,kind))return [];
-return s.data.members.filter(m=>m.enabled&&(m.id===me.id||me.role==='owner'||(o.role_permissions?.[me.role]?.includes(kind)&&!['owner','admin','hr'].includes(m.role)&&((['admin','hr'].includes(me.role)&&m.branch_id===me.branch_id)||(me.role==='incharge'&&m.manager_id===me.id)))))}
+return s.data.members.filter(m=>m.enabled&&(!(me.role==='owner')||m.role!=='owner')&&(m.id===me.id||me.role==='owner'||(o.role_permissions?.[me.role]?.includes(kind)&&!['owner','admin','hr'].includes(m.role)&&((['admin','hr'].includes(me.role)&&m.branch_id===me.branch_id)||(me.role==='incharge'&&m.manager_id===me.id)))))}
 const deptOf=m=>m.department?.trim()||'Unassigned';
 function calState(s,kind){if(!s.dataState.calendars||s.dataState.calendarOrg!==s.org){s.dataState.calendarOrg=s.org;s.dataState.calendars={}}
 return s.dataState.calendars[kind]??=( {month:today().slice(0,7),view:'calendar',dept:'',member:s.data.me.id,key:'',data:null,error:null,loading:false});}

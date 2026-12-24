@@ -1,5 +1,5 @@
 const prefix = 'inlist-v2-shell-';
-const cache = prefix + '5';
+const cache = prefix + '6';
 const shell = ['./','index.html','styles.css','app.js','api.js','config.js','ui.js','modules.js','calendar.js','qr.js','manifest.webmanifest','icon.png','icon512.png'];
 const scope = self.registration.scope;
 self.addEventListener('install', e => e.waitUntil(caches.open(cache).then(c => c.addAll(shell)).then(() => self.skipWaiting())));

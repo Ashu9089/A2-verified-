@@ -29,3 +29,20 @@ export function download(name,body,type='text/csv'){const blob=new Blob([body],{
 export const csv=(rows)=>rows.map(r=>r.map(v=>'"'+String(v??'').replace(/^[=+\-@]/,"'$&").replaceAll('"','""')+'"').join(',')).join('\r\n')
 export const geo=()=>new Promise((resolve,reject)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>resolve({lat:p.coords.latitude,lng:p.coords.longitude,accuracy:p.coords.accuracy,consent:true}),e=>reject(new Error(e.message)),{enableHighAccuracy:true,timeout:15000,maximumAge:0}):reject(new Error('Use HTTPS or localhost with location permission')));
 export function toast(message,error=false){let el=$('#toast');el.textContent=message;el.className=error?'error':'';el.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>el.style.display='none',6500)}
+// Minimal standards-based .xlsx export (uncompressed ZIP / inline string cells, no formula injection).
+export function xlsx(name,rows){
+ const enc=new TextEncoder(), xml=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
+ const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>'+rows.map((r,i)=>'<row r="'+(i+1)+'">'+r.map(v=>'<c t="inlineStr"><is><t xml:space="preserve">'+xml(v)+'</t></is></c>').join('')+'</row>').join('')+'</sheetData></worksheet>';
+ const files={
+ '[Content_Types].xml':'<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+ '_rels/.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+ 'xl/workbook.xml':'<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="IN-LIST Report" sheetId="1" r:id="rId1"/></sheets></workbook>',
+ 'xl/_rels/workbook.xml.rels':'<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+ 'xl/worksheets/sheet1.xml':sheet};
+ const crc=b=>{let c=0xffffffff;for(const v of b){c^=v;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0)}return (c^0xffffffff)>>>0};
+ const header=n=>{let a=new Uint8Array(n),d=new DataView(a.buffer);return [a,(i,v)=>d.setUint16(i,v,true),(i,v)=>d.setUint32(i,v,true)]};
+ let parts=[],central=[],offset=0;
+ for(const [path,content] of Object.entries(files)){const p=enc.encode(path),b=enc.encode(content),checksum=crc(b);let [h,w,ww]=header(30);ww(0,0x04034b50);w(4,20);ww(14,checksum);ww(18,b.length);ww(22,b.length);w(26,p.length);parts.push(h,p,b);let [c,cw,cww]=header(46);cww(0,0x02014b50);cw(4,20);cw(6,20);cww(16,checksum);cww(20,b.length);cww(24,b.length);cw(28,p.length);cww(42,offset);central.push(c,p);offset+=h.length+p.length+b.length;}
+ const size=central.reduce((a,b)=>a+b.length,0),[e,w,ww]=header(22);ww(0,0x06054b50);w(8,Object.keys(files).length);w(10,Object.keys(files).length);ww(12,size);ww(16,offset);
+ const blob=new Blob([...parts,...central,e],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=name+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+}
