@@ -1,5 +1,5 @@
 import {URL,KEY} from './config.js';
-const storageKey='inlist-v2-session';
+const storageKey='inlist-v2-session:'+new URL(URL).hostname;
 let session;
 try{session=JSON.parse(sessionStorage.getItem(storageKey)||localStorage.getItem(storageKey)||'null')}catch{}
 let remember=!!localStorage.getItem(storageKey);
