@@ -1,4 +1,4 @@
-import {ensureCalendar,changeCalendar,invalidateCalendars} from './calendar.js';
+import {ensureCalendar,changeCalendar,invalidateCalendars,fetchVisibleCalendar} from './calendar.js';
 import * as API from './api.js';
 import * as UI from './ui.js';
 import {renderScreen,handleAction,navFor,screenLabels} from './modules.js';
@@ -8,11 +8,11 @@ let installEvent=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvent=e;});
 window.addEventListener('appinstalled',()=>{installEvent=null;localStorage.setItem('inlist-installed','1');document.querySelectorAll('[data-act=install-app]').forEach(e=>e.remove());toast('IN-LIST installed');});
 const installBtn=()=>window.matchMedia('(display-mode: standalone)').matches||navigator.standalone||localStorage.getItem('inlist-installed')==='1'?'':btn('Install app','install-app');
-let ctx=null,snap=null,org=null,page='dashboard',authMode='login',authEmail='',authBusy=false,thread=null,filter='',month='',dataState={},polling=false;
+let ctx=null,snap=null,org=null,page='dashboard',authMode='login',authEmail='',authBusy=false,thread=null,filter='',month='',dataState={},polling=false,uiEpoch=0;
 export const state={get data(){return snap},get ctx(){return ctx},get org(){return org},get page(){return page},get thread(){return thread},set thread(v){thread=v},get filter(){return filter},set filter(v){filter=v},get month(){return month},set month(v){month=v},dataState};
 export function modal(title,html,cb){dialog.innerHTML='<div class="modal-body"><div class="modal-head"><h2>'+E(title)+'</h2><button data-act="close-dialog" aria-label="Close">×</button></div>'+html+'</div>';if(!dialog.open)dialog.showModal();const f=$('#modal-form',dialog);if(f&&cb)f.onsubmit=async e=>{e.preventDefault();const submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{const result=await cb(values(f),f);if(result!==false){dialog.close();await reload();toast('Saved successfully');}}catch(err){toast(err.message,true)}finally{if(submit)submit.disabled=false}};}
 export async function run(name,data={},message='Saved successfully',refresh=true){const result=await API.action(name,org,data);if(refresh)await reload();if(message)toast(message);return result}
-export async function reload(){snap=await API.snapshot(org);if(org&&snap.me?.role==='owner'){try{snap.overview=await API.rpc('control',{p_org:org,p_action:'overview',p_data:{}})}catch(e){console.warn('Overview unavailable',e.message)}}if(org===null&&dataState.companyDetail){dataState.companyDetail=await API.rpc('console',{p_org:dataState.companyDetail.company.id,p_action:'overview',p_data:{}})}invalidateCalendars(state);renderApp();}
+export async function reload(){uiEpoch++;snap=await API.snapshot(org);if(org&&snap.me?.role==='owner'){try{snap.overview=await API.rpc('control',{p_org:org,p_action:'overview',p_data:{}})}catch(e){console.warn('Overview unavailable',e.message)}}if(org===null&&dataState.companyDetail){dataState.companyDetail=await API.rpc('console',{p_org:dataState.companyDetail.company.id,p_action:'overview',p_data:{}})}invalidateCalendars(state);renderApp();}
 export async function go(next){page=next;filter='';thread=null;renderApp();window.scrollTo({top:0});}
 function authShell(html){app.innerHTML='<div class="auth-layout"><aside class="auth-visual">'+brand()+'<div><h1>Workforce management, simplified.</h1><p>One secure workspace for attendance, rosters, leave, payroll and your people.</p><div class="auth-pills"><span>Biometric ready</span><span>Role-based access</span><span>Verified email</span></div></div><footer class="small">IN-LIST • Secure workforce portal</footer></aside><main class="auth-main">'+html+'<div class="row center">'+installBtn()+'</div></main></div>'}
 function renderAuth(mode=authMode){authMode=mode;const back=btn('Back to sign in','auth-login');let h='',body='',submit='';
@@ -35,10 +35,10 @@ function renderAuth(mode=authMode){authMode=mode;const back=btn('Back to sign in
 async function stopSharing(){if(dataState.shareTimer){clearInterval(dataState.shareTimer);dataState.shareTimer=null;if(org)try{await API.action('location_stop',org)}catch{}}}
 async function loadContext(){await stopSharing();delete dataState.companyDetail;delete dataState.controlRows;delete dataState.controlOrg;ctx=await API.context();org=null;snap=null;renderPicker()}
 function renderPicker(){app.innerHTML='<header class="topbar">'+brand()+'<div class="spacer"></div><span class="desktop-only">'+E(ctx.email)+'</span>'+installBtn()+btn('Sign out','logout')+'</header><main class="org-picker"><div class="topline"><div><h1>Choose your workspace</h1><p class="subtitle">Your verified email controls your access.</p></div>'+btn('Create organization','register-org','primary')+'</div><div class="stack">'+(ctx.developer?'<div class="card row space"><div><h2>Developer console</h2><p class="muted">Platform, limits, features and subscriptions</p></div>'+btn('Open console','open-dev','primary')+'</div>':'')+ctx.memberships.map(m=>'<div class="card row space"><div><h2>'+E(m.organization)+'</h2><p class="muted">'+E(m.code)+' · '+E(title(m.role))+'</p></div>'+btn('Open workspace','open-org:'+m.org_id,'primary')+'</div>').join('')+ctx.invitations.map(i=>'<div class="card row space"><div><h2>'+E(i.organization)+'</h2><p class="muted">Invitation · '+E(title(i.role))+'</p></div>'+btn('Join organization','join:'+i.org_id,'primary')+'</div>').join('')+(!ctx.memberships.length&&!ctx.invitations.length&&!ctx.developer?empty('No membership yet. Create your organization or ask your owner to invite this verified email.'): '')+'</div></main>'}
-function renderApp(){if(!snap)return renderPicker();const dev=org===null, nav=navFor(snap,dev);if(!nav.some(n=>n[0]===page))page=nav[0][0];const me=snap.me,info=snap.org;const unseen=snap.notifications?.filter(n=>!n.read_at).length||0;const mobile=dev?nav.slice(0,4):['dashboard','attendance','roster','notifications','more'].map(id=>nav.find(n=>n[0]===id)).filter(Boolean);app.innerHTML='<header class="topbar"><button class="btn menu-btn" data-act="menu" aria-label="Open menu">☰</button>'+brand()+'<div class="orghead">'+E(dev?'Developer Console':info.name)+'<small>'+E(dev?'Platform administration':info.code+' · '+title(me.role))+'</small></div><div class="spacer"></div><div class="topdate desktop-only">'+E(new Date().toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric'}))+'</div>'+(!dev?btn('🔔'+(unseen?' '+unseen:''),'nav:notifications'):'')+'<button class="btn" data-act="workspaces" aria-label="Switch workspace">↔ <span class="desktop-only">Workspace</span></button><button class="btn" data-act="logout" aria-label="Sign out">↪</button></header><div class="overlay" data-act="menu"></div><aside class="side"><div class="nav-caption">'+E(dev?'Platform':'Workspace · '+title(me.role))+'</div>'+nav.map(([id,label,icon])=>'<button class="navitem '+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span class="navicon">'+E(icon)+'</span>'+E(label)+(id==='notifications'&&unseen?'<span class="count">'+unseen+'</span>':'')+'</button>').join('')+'<div class="spacer"></div><div class="nav-caption">IN-LIST V2 · Connected</div></aside><main class="main" id="main">'+renderScreen(state)+'</main><nav class="mobile-bottom">'+mobile.map(([id,label,icon])=>'<button class="'+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span>'+E(icon)+'</span>'+E(label)+'</button>').join('')+'</nav>';
+function renderApp(){uiEpoch++;if(!snap)return renderPicker();const dev=org===null, nav=navFor(snap,dev);if(!nav.some(n=>n[0]===page))page=nav[0][0];const me=snap.me,info=snap.org;const unseen=snap.notifications?.filter(n=>!n.read_at).length||0;const mobile=dev?nav.slice(0,4):['dashboard','attendance','roster','notifications','more'].map(id=>nav.find(n=>n[0]===id)).filter(Boolean);app.innerHTML='<header class="topbar"><button class="btn menu-btn" data-act="menu" aria-label="Open menu">☰</button>'+brand()+'<div class="orghead">'+E(dev?'Developer Console':info.name)+'<small>'+E(dev?'Platform administration':info.code+' · '+title(me.role))+'</small></div><div class="spacer"></div><div class="topdate desktop-only">'+E(new Date().toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric'}))+'</div>'+(!dev?btn('🔔'+(unseen?' '+unseen:''),'nav:notifications'):'')+'<button class="btn" data-act="workspaces" aria-label="Switch workspace">↔ <span class="desktop-only">Workspace</span></button><button class="btn" data-act="logout" aria-label="Sign out">↪</button></header><div class="overlay" data-act="menu"></div><aside class="side"><div class="nav-caption">'+E(dev?'Platform':'Workspace · '+title(me.role))+'</div>'+nav.map(([id,label,icon])=>'<button class="navitem '+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span class="navicon">'+E(icon)+'</span>'+E(label)+(id==='notifications'&&unseen?'<span class="count">'+unseen+'</span>':'')+'</button>').join('')+'<div class="spacer"></div><div class="nav-caption">IN-LIST V2 · Connected</div></aside><main class="main" id="main">'+renderScreen(state)+'</main><nav class="mobile-bottom">'+mobile.map(([id,label,icon])=>'<button class="'+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span>'+E(icon)+'</span>'+E(label)+'</button>').join('')+'</nav>';
  if(!dev)ensureCalendar(state,API,renderApp);
 }
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;let act=b.dataset.act;try{
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;uiEpoch++;let act=b.dataset.act;try{
  if(act==='install-app'){if(installEvent){await installEvent.prompt();await installEvent.userChoice;installEvent=null;}else{modal('Install IN-LIST','<div class="stack"><p>Android / Chrome or Edge: open the browser menu and select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p><p>iPhone / Safari: tap Share, then Add to Home Screen.</p><p class="muted">Use the HTTPS website. Attendance, salary and document sync require an internet connection.</p></div>');}return}
  if(act==='close-dialog'){dialog.close();return}
  if(act.startsWith('auth-')){const m=act.slice(5);renderAuth(m==='developer'?'login':m);if(m==='developer')toast('Use your authorized developer email');return}
@@ -53,11 +53,58 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(act.startsWith('nav:')){const target=act.slice(4);if(navFor(snap,org===null).some(n=>n[0]===target)){await go(target)}else{toast('This feature is not enabled for your role or plan',true)}return}
  await handleAction(act,state,{modal,run,reload,go,render:renderApp,api:API});
  }catch(err){toast(err.message,true)}finally{if(b.isConnected)b.disabled=false}});
-function applySearch(){const q=($('#search')?.value||'').toLowerCase(),status=$('#company-filter')?.value||'all';all('[data-search-row]').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q)||(r.dataset.companyStatus&&status!=='all'&&r.dataset.companyStatus!==status));}document.addEventListener('input',e=>{if(e.target.id==='search'){filter=e.target.value;applySearch()}});document.addEventListener('change',e=>{if(e.target.id==='company-filter')applySearch()});
-document.addEventListener('change',e=>{if(snap&&org&&e.target.dataset.calendarKind&&changeCalendar(state,e.target)){renderApp();return}if(e.target.id==='month'){month=e.target.value;renderApp()}});
+function applySearch(){const q=($('#search')?.value||'').toLowerCase(),status=$('#company-filter')?.value||'all';all('[data-search-row]').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q)||(r.dataset.companyStatus&&status!=='all'&&r.dataset.companyStatus!==status));}document.addEventListener('input',e=>{uiEpoch++;if(e.target.id==='search'){filter=e.target.value;applySearch()}});document.addEventListener('change',e=>{if(e.target.id==='company-filter')applySearch()});
+document.addEventListener('change',e=>{uiEpoch++;if(snap&&org&&e.target.dataset.calendarKind&&changeCalendar(state,e.target)){renderApp();return}if(e.target.id==='month'){month=e.target.value;renderApp()}});
 window.addEventListener('unhandledrejection',e=>{e.preventDefault();toast(e.reason?.message||'Unexpected error',true)});
 (async()=>{try{const type=API.consumeRedirect();if(type==='recovery'){renderAuth('reset');return}if(API.currentSession()){await loadContext();return}}catch(e){API.saveSession(null);toast(e.message,true)}renderAuth('login')})();
 if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 setInterval(async()=>{if(!snap||dialog.open||document.hidden||polling)return;if(page==='chat'&&thread){polling=true;try{const r=await API.action('messages',org,{thread_id:thread});dataState.messages=r.messages;const el=$('#chat-content');if(el){const {chatMessages}=await import('./modules.js');const atBottom=el.scrollHeight-el.scrollTop-el.clientHeight<80;el.innerHTML=chatMessages(state);if(atBottom)el.scrollTop=el.scrollHeight}}catch{}finally{polling=false}}},4000);
 
-setInterval(async()=>{if(!snap||dialog.open||document.hidden||polling||!['notifications','geo','dashboard','attendance'].includes(page))return;polling=true;try{await reload()}catch{}finally{polling=false}},30000);
+// Update live values in place: unchanged DOM nodes, scroll, filters and focus stay intact.
+function patchLiveNode(oldNode,newNode){
+ if(oldNode.isEqualNode(newNode))return;
+ if(oldNode.nodeType!==newNode.nodeType||oldNode.nodeName!==newNode.nodeName){oldNode.replaceWith(newNode.cloneNode(true));return;}
+ if(oldNode.nodeType!==1){oldNode.nodeValue=newNode.nodeValue;return;}
+ for(const a of [...oldNode.attributes])if(!newNode.hasAttribute(a.name))oldNode.removeAttribute(a.name);
+ for(const a of [...newNode.attributes])if(oldNode.getAttribute(a.name)!==a.value)oldNode.setAttribute(a.name,a.value);
+ const before=[...oldNode.childNodes],after=[...newNode.childNodes];
+ const id=n=>n.nodeType===1?(n.getAttribute('id')||n.getAttribute('data-act')||''):'';
+ // Only replace children of the smallest changed group when its structure differs.
+ if(before.length!==after.length||before.some((n,i)=>id(n)!==id(after[i]))){oldNode.replaceChildren(...after.map(n=>n.cloneNode(true)));return;}
+ before.forEach((n,i)=>patchLiveNode(n,after[i]));
+}
+function patchLiveScreen(){
+ const main=$('#main');if(!main)return;
+ const temp=document.createElement('template');temp.innerHTML='<main class="main" id="main">'+renderScreen(state)+'</main>';
+ const next=temp.content.firstElementChild;
+ // Preserve typed search and chosen status filter even if a row is added.
+ const q=$('#search')?.value||'',status=$('#company-filter')?.value||'all';
+ const active=document.activeElement,focused=active?.closest?.('[data-act]')?.dataset.act;
+ const pos={x:window.scrollX,y:window.scrollY,main:main.scrollTop};
+ patchLiveNode(main,next);
+ if($('#search'))$('#search').value=q;if($('#company-filter'))$('#company-filter').value=status;if(q||status!=='all')applySearch();
+ const unseen=snap.notifications?.filter(n=>!n.read_at).length||0;
+ const bell=document.querySelector('.topbar [data-act="nav:notifications"]');if(bell){const v='🔔'+(unseen?' '+unseen:'');if(bell.textContent!==v)bell.textContent=v;}
+ const nav=document.querySelector('.side [data-act="nav:notifications"]');if(nav){let badge=nav.querySelector('.count');if(unseen){if(!badge){badge=document.createElement('span');badge.className='count';nav.append(badge);}if(badge.textContent!==String(unseen))badge.textContent=String(unseen);}else badge?.remove();}
+ if(focused&&!active.isConnected){[...main.querySelectorAll('[data-act]')].find(n=>n.dataset.act===focused)?.focus({preventScroll:true});}
+ if(main.scrollTop!==pos.main)main.scrollTop=pos.main;if(window.scrollX!==pos.x||window.scrollY!==pos.y)window.scrollTo(pos.x,pos.y);
+}
+async function refreshLive(){
+ if(!snap||!org||dialog.open||document.hidden||polling||!['notifications','geo','dashboard','attendance','roster'].includes(page)||document.activeElement?.matches?.('input,select,textarea,[contenteditable=true]'))return;
+ polling=true;const epoch=uiEpoch,oid=org,screen=page,old=snap;
+ const accept=()=>epoch===uiEpoch&&org===oid&&page===screen&&snap===old&&!dialog.open&&!document.hidden&&!document.activeElement?.matches?.('input,select,textarea,[contenteditable=true]');
+ try{
+  const incoming=await API.snapshot(oid);if(!accept())return;
+  if(incoming.me?.role==='owner'){try{incoming.overview=await API.rpc('control',{p_org:oid,p_action:'overview',p_data:{}});}catch{incoming.overview=old.overview;}}
+  if(!accept())return;
+  if(screen==='attendance'||screen==='roster')await fetchVisibleCalendar(state,API,screen,accept);
+  if(!accept())return;
+  const oldNav=navFor(old,false).map(n=>n[0]).join('|'),newNav=navFor(incoming,false).map(n=>n[0]).join('|');
+  snap=incoming;
+  // Only a role or feature permission change requires a structural full render.
+  if(oldNav!==newNav||old.me?.role!==incoming.me?.role||old.org?.name!==incoming.org?.name){renderApp();return;}
+  patchLiveScreen();
+  ensureCalendar(state,API,renderApp);
+ }catch{}finally{polling=false;}
+}
+setInterval(refreshLive,30000);
