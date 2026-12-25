@@ -16,7 +16,7 @@ export async function auth(path,body,method='POST',token){return call('/auth/v1/
 export async function signIn(email,password,keep){const s=await auth('token?grant_type=password',{email,password});saveSession(s,keep);return s;}
 export async function signUp(email,password){return auth('signup',{email,password})}
 export async function resend(email){return auth('resend',{email,type:'signup'})}
-export async function recover(email){return auth('recover',{email})}
+export async function recover(email){const redirect='https://ashu9089.github.io/A2-verified-/v2/';return auth('recover?redirect_to='+encodeURIComponent(redirect),{email})}
 export async function verify(email,token,type){const s=await auth('verify',{email,token,type});if(s.access_token)saveSession(s);return s;}
 export async function refresh(){
  if(!session?.refresh_token)throw new Error('Sign in again');

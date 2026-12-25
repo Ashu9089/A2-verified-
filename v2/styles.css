@@ -35,3 +35,22 @@
 .inbox-preview{font-size:13px;color:#766b82;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.inbox-time{display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12px;white-space:nowrap}.inbox-time small{color:#796b86;font-size:11px}
 .inbox-pagination{padding:18px 2px 0;flex-wrap:wrap}.inbox-detail{display:flex;flex-direction:column;gap:18px;margin:8px 0 22px}.inbox-body{padding:16px;border-radius:12px;background:#f9f7fc;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65}
 @media(max-width:560px){.inbox-card{grid-template-columns:6px minmax(0,1fr) minmax(70px,auto);gap:8px;padding:13px 6px}.inbox-time{font-size:11px;white-space:normal;text-align:right}.inbox-time small{font-size:10px}.inbox-preview{font-size:12px}.inbox-toolbar{flex-wrap:wrap}}
+
+/* Developer workspace: high-contrast profile cards, security chips and mobile detail panels. */
+.dev-profile-panel{grid-column:1/-1;border-top:4px solid #6d42ba!important;padding:24px!important}
+.dev-profile-panel .card-head h2{font-size:24px;margin:6px 0}.dev-tag{display:inline-flex;align-items:center;padding:4px 8px;border-radius:8px;background:#ece6fa;color:#5b35a0;font-size:10px;letter-spacing:.08em;font-weight:800}
+.dev-detail-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:10px;margin:15px 0}
+.dev-detail-grid>div{display:grid;gap:5px;min-width:0;padding:13px;border:1px solid #e9e1f2;border-radius:12px;background:#faf8fe}
+.dev-detail-grid small{color:#796c88;font-size:11px;text-transform:uppercase;letter-spacing:.04em}
+.dev-detail-grid strong{color:#30204b;font-size:14px;overflow-wrap:anywhere}
+.dev-lock-panel{border:1px solid #d8c7ee;border-radius:14px;padding:15px;background:#faf7ff}
+.dev-lock-panel summary{font-size:15px;font-weight:750;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dev-lock-panel summary span{color:#6b43ac;font-size:12px}.dev-lock-panel p{margin:12px 0}
+.dev-lock-panel .feature-grid{gap:8px}.dev-lock-panel .check{background:white;border:1px solid #e9e1f3;border-radius:8px;padding:9px}
+.dev-person-hero{background:linear-gradient(120deg,#29204f,#6b4ab7);padding:18px;border-radius:15px;display:flex;gap:13px;color:white;align-items:center;margin-bottom:16px}
+.dev-person-hero h2,.dev-person-hero p{color:white;margin:4px 0}.dev-person-hero .pill{margin-right:5px}.dev-person-hero .company-avatar{flex-shrink:0;width:58px;height:58px}
+.dev-quick-row{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px;border-top:1px solid #eee5f4;padding-top:16px}
+.dev-modal-intro{background:#f5f0fb;border-radius:12px;padding:12px}.dev-modal-intro p{margin-bottom:0}
+.dev-lock-notice{color:#66418e;background:#f7f2fc!important;border-left:3px solid #8e66ce}
+input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;border-style:dashed!important}
+@media(max-width:560px){.dev-profile-panel{padding:16px!important}.dev-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dev-profile-panel .card-head{flex-wrap:wrap}.dev-profile-panel .card-head .btn{width:100%}.dev-person-hero{padding:14px}}
