@@ -25,7 +25,7 @@ function renderAuth(mode=authMode){authMode=mode;const back=btn('Back to sign in
  if(mode==='forgot'){h='Reset password';body='<p class="muted">Enter your registered email to request a secure recovery code.</p>'+field('Email address','email','email',authEmail,'required autocomplete="email"');submit='Send recovery code'}
  if(mode==='recovery'){h='Enter recovery code';body='<p class="muted">Check '+E(authEmail)+' for the code or recovery link.</p>'+field('Email code','code','text','','required inputmode="numeric" autocomplete="one-time-code"');submit='Verify recovery code'}
  if(mode==='reset'){h='Create new password';body=field('New password','password','password','','required minlength="10" autocomplete="new-password"')+field('Confirm password','confirm','password','','required minlength="10" autocomplete="new-password"');submit='Update password'}
- authShell('<form class="auth-form" id="auth-form"><div class="stack"><h1>'+h+'</h1></div>'+body+'<button type="submit" class="btn primary wide">'+submit+'</button>'+(mode==='login'?'<p class="muted">New to IN-LIST? <button type="button" class="link" data-act="auth-signup">Create account</button></p><button class="link" type="button" data-act="auth-developer">Developer sign in</button>':back)+'</form>');
+ authShell('<form class="auth-form" id="auth-form"><div class="stack"><h1>'+h+'</h1></div>'+body+'<button type="submit" class="btn primary wide">'+submit+'</button>'+(mode==='login'?'<p class="muted">New to IN-LIST? <button type="button" class="link" data-act="auth-signup">Create account</button></p>':back)+'</form>');
  $('#auth-form').onsubmit=async e=>{e.preventDefault();if(authBusy)return;authBusy=true;const f=e.target,v=values(f),b=f.querySelector('[type=submit]');b.disabled=true;try{
  if(mode==='login'){authEmail=v.email.trim().toLowerCase();await API.signIn(authEmail,v.password,v.remember);await loadContext()}
  if(mode==='signup'){authEmail=v.email.trim().toLowerCase();if(v.password!==v.confirm)throw Error('Passwords do not match');const r=await API.signUp(authEmail,v.password);if(r.access_token){API.saveSession(r);await loadContext()}else renderAuth('verify');toast('Check your email for the verification message')}
@@ -44,7 +44,7 @@ function renderApp(){uiEpoch++;if(!snap)return renderPicker();const dev=org===nu
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;uiEpoch++;let act=b.dataset.act;try{
  if(act==='install-app'){if(installEvent){await installEvent.prompt();await installEvent.userChoice;installEvent=null;}else{modal('Install IN-LIST','<div class="stack"><p>Android / Chrome or Edge: open the browser menu and select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p><p>iPhone / Safari: tap Share, then Add to Home Screen.</p><p class="muted">Use the HTTPS website. Attendance, salary and document sync require an internet connection.</p></div>');}return}
  if(act==='close-dialog'){dialog.close();return}
- if(act.startsWith('auth-')){const m=act.slice(5);renderAuth(m==='developer'?'login':m);if(m==='developer')toast('Use your authorized developer email');return}
+ if(act.startsWith('auth-')){const m=act.slice(5);renderAuth(m==='developer'?'login':m);return}
  if(act==='resend'){b.disabled=true;await API.resend(authEmail);toast('Verification email requested');return}
  if(act==='logout'){await stopSharing();await API.logout();for(const k of Object.keys(dataState))delete dataState[k];ctx=null;snap=null;org=null;renderAuth('login');return}
  if(act==='workspaces'){await loadContext();return}
@@ -60,7 +60,7 @@ function applySearch(){const q=($('#search')?.value||'').toLowerCase(),status=$(
 document.addEventListener('change',e=>{uiEpoch++;if(snap&&org&&e.target.dataset.calendarKind&&changeCalendar(state,e.target)){renderApp();return}if(e.target.id==='month'){month=e.target.value;renderApp()}});
 window.addEventListener('unhandledrejection',e=>{e.preventDefault();toast(e.reason?.message||'Unexpected error',true)});
 (async()=>{try{const type=API.consumeRedirect();if(type==='recovery'){renderAuth('reset');return}if(API.currentSession()){await loadContext();return}}catch(e){API.saveSession(null);toast(e.message,true)}renderAuth('login')})();
-if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker'in navigator&&location.protocol!=='file:')navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).catch(()=>{});
 setInterval(async()=>{if(!snap||dialog.open||document.hidden||polling)return;if(page==='chat'&&thread){polling=true;try{const r=await API.action('messages',org,{thread_id:thread});dataState.messages=r.messages;const el=$('#chat-content');if(el){const {chatMessages}=await import('./modules.js');const atBottom=el.scrollHeight-el.scrollTop-el.clientHeight<80;el.innerHTML=chatMessages(state);if(atBottom)el.scrollTop=el.scrollHeight}}catch{}finally{polling=false}}},4000);
 
 // Update live values in place: unchanged DOM nodes, scroll, filters and focus stay intact.

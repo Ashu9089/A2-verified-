@@ -1,12 +1,12 @@
 const prefix = 'inlist-v2-shell-';
-const cache = prefix + '14';
-const shell = ['./','index.html','styles.css','app.js','api.js','config.js','ui.js','modules.js','developer.js','platform.js','registration.js','calendar.js','qr.js','manifest.webmanifest','icon.png','icon512.png'];
+const cache = prefix + '15';
+const shell = ['./','index.html','styles.css','app.js','app.js?v=15','api.js','config.js','ui.js','modules.js','developer.js','platform.js','registration.js','calendar.js','qr.js','manifest.webmanifest','icon.png','icon512.png'];
 const scope = self.registration.scope;
 self.addEventListener('install', e => e.waitUntil(caches.open(cache).then(c => c.addAll(shell)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k.startsWith(prefix) && k !== cache).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(scope)) return;
-  e.respondWith(fetch(e.request).catch(async () => {
+  e.respondWith(fetch(e.request,{cache:'no-cache'}).catch(async () => {
     const c = await caches.open(cache);
     return await c.match(e.request) || new Response('Offline. Please reconnect and reopen IN-LIST.', {status:503, headers:{'Content-Type':'text/plain; charset=utf-8'}});
   }));
