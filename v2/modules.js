@@ -1,3 +1,4 @@
+import {registrationAction} from './registration.js';
 import {platformAction,commandCenterCard,platformCount} from './platform.js';
 import {developerAction,loadDeveloperCompany,companyProfileCard,lockedNotice,lockTag,lockAttr} from './developer.js';
 import {calendarAccess,renderCalendar,handleCalendarAction,rosterEditor,ownerCalSettings,CAL_KINDS,shiftPicker,shiftTimeFields,readShiftTime,bindShiftDefaults,shiftTitle} from './calendar.js';
@@ -121,8 +122,8 @@ function devView(s){
  const sub=s.page==='dashboard'?'Real-time overview of all registered organizations':s.page==='plans'?'Subscriptions, access and feature controls':s.page==='controls'?'Platform controls and audit':'Open any company to manage its complete workspace';
  const filters='<div class="row dev-filters">'+search()+'<select id="company-filter" aria-label="Filter company status"><option value="all">All (excluding Trash)</option><option value="active">Active</option><option value="inactive">Inactive</option><option value="suspended">Suspended</option><option value="archived">Trash / Restore</option></select></div>';
  const cards=rows.map(o=>'<section class="card third company-card" data-search-row data-company-status="'+E(orgStatus(o))+'" '+(o.archived_at?'hidden':'')+'><div class="row space"><span class="company-avatar">'+E(o.name.slice(0,2).toUpperCase())+'</span>'+pill(orgStatus(o))+'</div><h2>'+E(o.name)+'</h2><p class="muted">'+E(o.code)+'</p><div class="row space company-mini"><div><small>Staff</small><strong>'+E(o.staff_count)+'</strong></div><div><small>Branches</small><strong>'+E(o.branch_count)+'</strong></div><div><small>Plan</small>'+pill(o.plan)+'</div></div><div class="row">'+btn(o.archived_at?'Open / restore':'Open company','dev-company:'+o.id,'primary wide')+'</div></section>').join('');
- return head(s,screenLabels[s.page],sub,actions(btn('Refresh','refresh'),btn('Create company','platform-create-company','primary'),btn('Biometric mapping','bio-map')))+grid(
- '<section class="card dev-hero"><div><span class="dev-eyebrow">IN-LIST PLATFORM</span><h2>Developer Control Center</h2><p>Manage companies, staff, permissions, subscriptions and live biometric integrations.</p>'+actions(btn('Organizations','dev-back','primary'),btn('Create company','platform-create-company'),btn('Email status','nav:email'))+'</div><div class="dev-hero-side"><span>REGISTERED ORGANIZATIONS</span><strong>'+visibleRows.length+'</strong><span>'+active+' active · '+paid+' paid</span></div></section>'+
+ return head(s,screenLabels[s.page],sub,actions(btn('Refresh','refresh'),btn('Create company','platform-create-company','primary'),btn('Registration permissions','registration-center'),btn('Biometric mapping','bio-map')))+grid(
+ '<section class="card dev-hero"><div><span class="dev-eyebrow">IN-LIST PLATFORM</span><h2>Developer Control Center</h2><p>Manage companies, staff, permissions, subscriptions and live biometric integrations.</p>'+actions(btn('Organizations','dev-back','primary'),btn('Create company','platform-create-company'),btn('Registration permissions','registration-center'),btn('Email status','nav:email'))+'</div><div class="dev-hero-side"><span>REGISTERED ORGANIZATIONS</span><strong>'+visibleRows.length+'</strong><span>'+active+' active · '+paid+' paid</span></div></section>'+
  metric('Companies',visibleRows.length,'▦')+metric('Active companies',active,'✓')+metric('Total active staff',visibleRows.reduce((sum,r)=>sum+Number(r.staff_count||0),0),'♙')+metric('Paid subscriptions',paid,'₹')+
  metric('Free subscriptions',visibleRows.length-paid,'◇')+metric('Suspended',suspended,'!')+metric('Trash / archived',archived,'▣')+metric('Email pending',es.pending||0,'✉')+
  '<section class="card dev-list-head"><div class="row space"><div><h2>Company directory</h2><p class="muted">Select a company to view its operational workspace.</p></div>'+filters+'</div></section>'+ (cards||card('Companies',empty('No registered companies.'))));
@@ -148,6 +149,7 @@ export async function handleAction(act,s,h){const {modal,run,reload,go,render,ap
  const detailOrg=()=>s.dataState.companyDetail?.company;
  const selectedCompany=oid=>detailOrg()?.id===oid?detailOrg():data.organizations?.find(o=>o.id===oid);
  const reasonField=()=>textarea('Audit reason','reason','','required minlength="3" maxlength="1000"');
+ if(await registrationAction(act,s,h))return;
  if(await platformAction(act,s,h,a=>handleAction(a,s,h)))return;
  if(await developerAction(act,s,h))return;
  if(cmd==='dev-company'){if(!dev)throw Error('Developer required');s.dataState.companyDetail=await loadDeveloperCompany(api,id);s.dataState.controlOrg=id;await go('organizations');return}
