@@ -17,10 +17,10 @@ export function companyProfileCard(detail){
  const p=detail.profile;if(!p)return '';
  const o=p.company,c=p.counts;
  return '<section class="card dev-profile-panel"><div class="card-head"><div><span class="dev-tag">COMPANY PROFILE</span><h2>Identity & security</h2></div>'+btn('Edit & lock fields','dev-company-profile:'+o.id,'primary')+'</div>'+
- details([['Company code',o.code],['Organization type',o.org_type],['Registered',fmt(o.created_at)],['Total accounts',c.total],['Joined accounts',c.joined],['Pending invitations',c.invited],['Locked fields',o.developer_locked_fields.length],['Status',o.archived_at?'Trash':o.suspended_at?'Suspended':o.active?'Active':'Inactive']])+lockedNotice(o)+
+ details([['Company code',o.code],['Organization type',o.org_type],['Registered',fmt(o.created_at)],['Total accounts',c.total],['Joined accounts',c.joined],['Pending invitations',c.invited],['Locked fields',o.developer_locked_fields.length],['Branch creation by company',o.developer_branch_creation_locked?'Locked':'Allowed'],['Status',o.archived_at?'Trash':o.suspended_at?'Suspended':o.active?'Active':'Inactive']])+lockedNotice(o)+
  '<h3>Company owners</h3>'+table(['Name','Verified email / invitation','Phone','Account'],p.owners.map(m=>[E(m.name),E(m.email),E(m.phone||'—'),btn('Open owner','dev-staff-detail:'+m.id)]),'No owner accounts.')+
  '<h3>Branches & attendance locations</h3>'+table(['Branch','Location','Radius','Action'],p.branches.map(b=>[E(b.code+' · '+b.name)+(b.developer_locked_fields.length?' <span class="dev-tag">🔒 '+b.developer_locked_fields.length+'</span>':''),b.lat==null||b.lng==null?'Not configured':E(b.lat+', '+b.lng),E(b.radius_m+' m'),btn('Edit / lock','dev-branch-profile:'+b.id)]),'No branches.')+
- '<div class="dev-quick-row">'+btn('All staff · '+c.total,'control-staff:'+o.id,'primary')+btn('Audit log','dev-audit:'+o.id)+btn('Delete / restore company','control-status:'+o.id)+'</div></section>';
+ '<div class="dev-quick-row">'+btn('All staff · '+c.total,'control-staff:'+o.id,'primary')+btn('Branch creation lock','platform-branch-gate:'+o.id)+btn('Audit log','dev-audit:'+o.id)+btn('Delete / restore company','control-status:'+o.id)+'</div></section>';
 }
 export async function developerAction(act,s,h){
  const {modal,api}=h,[cmd,id,arg]=act.split(':');const oid=s.dataState.controlOrg||s.dataState.companyDetail?.company.id;

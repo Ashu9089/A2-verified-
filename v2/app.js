@@ -1,3 +1,4 @@
+import {platformSearch} from './platform.js';
 import {loadDeveloperCompany} from './developer.js';
 import {ensureCalendar,changeCalendar,invalidateCalendars,fetchVisibleCalendar} from './calendar.js';
 import * as API from './api.js';
@@ -54,7 +55,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(act.startsWith('nav:')){const target=act.slice(4);if(navFor(snap,org===null).some(n=>n[0]===target)){await go(target)}else{toast('This feature is not enabled for your role or plan',true)}return}
  await handleAction(act,state,{modal,run,reload,go,render:renderApp,renderQuiet:patchLiveScreen,api:API});
  }catch(err){toast(err.message,true)}finally{if(b.isConnected)b.disabled=false}});
-function applySearch(){const q=($('#search')?.value||'').toLowerCase(),status=$('#company-filter')?.value||'all';all('[data-search-row]').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q)||(r.dataset.companyStatus&&(status==='all'?r.dataset.companyStatus==='archived':r.dataset.companyStatus!==status)));}document.addEventListener('input',e=>{uiEpoch++;if(e.target.id==='search'){filter=e.target.value;applySearch()}});document.addEventListener('change',e=>{if(e.target.id==='company-filter')applySearch()});
+function applySearch(){const q=($('#search')?.value||'').toLowerCase(),status=$('#company-filter')?.value||'all';all('[data-search-row]').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(q)||(r.dataset.companyStatus&&(status==='all'?r.dataset.companyStatus==='archived':r.dataset.companyStatus!==status)));}document.addEventListener('input',e=>{uiEpoch++;if(e.target.id==='search'){filter=e.target.value;applySearch()}if(e.target.id==='platform-search')platformSearch(e.target.value)});document.addEventListener('change',e=>{if(e.target.id==='company-filter')applySearch()});
 document.addEventListener('change',e=>{uiEpoch++;if(snap&&org&&e.target.dataset.calendarKind&&changeCalendar(state,e.target)){renderApp();return}if(e.target.id==='month'){month=e.target.value;renderApp()}});
 window.addEventListener('unhandledrejection',e=>{e.preventDefault();toast(e.reason?.message||'Unexpected error',true)});
 (async()=>{try{const type=API.consumeRedirect();if(type==='recovery'){renderAuth('reset');return}if(API.currentSession()){await loadContext();return}}catch(e){API.saveSession(null);toast(e.message,true)}renderAuth('login')})();
