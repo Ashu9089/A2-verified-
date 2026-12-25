@@ -1,3 +1,4 @@
+import {regionalAllows} from './regional.js';
 import * as U from './ui.js';
 const {E,btn,field,select,textarea,check,pill,table,form,fmt,title,today}=U;
 const rpc=(api,org,action,data={})=>api.rpc('developer_platform',{p_org:org,p_action:action,p_data:data});
@@ -80,7 +81,7 @@ export function platformCatalog(o){
   c('Profile and document reviews','Review employee profile changes and uploaded records.','review-list:'+id),
   c('Branding & approval PDF','Manage company logo, authorized signature and approval PDF controls.','dev-brand:'+id),
   c('Chat moderation','Review audited conversation records and restore eligible messages.','control-chats:'+id),
-  policy('owner_request_email'),policy('support_enabled'),
+  policy('owner_request_email'),c('Company WhatsApp support visibility','Show or hide support contact for the company.','control-support:'+id),
   c('Email delivery status','Check queue, sent and failed email statuses.','platform-email:'+id),
   c('Create configuration backup','Back up company configuration without altering staff history.','dev-backup-create:'+id),
   c('Restore configuration backup','Restore saved settings with a pre-restore snapshot.','dev-backups:'+id),
@@ -105,8 +106,8 @@ const orgType=['Hospital','Clinic','School','College','Company','Factory','Wareh
 export async function platformAction(act,s,h,dispatch){
  const [cmd,id,arg]=act.split(':');if(!cmd.startsWith('platform-'))return false;if(s.org!==null)throw Error('Developer required');const {modal,api}=h;
  if(cmd==='platform-center'){
-  const p=await getCompany(api,id),o=p.company;const groups=platformCatalog(o);
-  modal('Ultra control center · '+o.name,'<div class="platform-header"><strong>'+platformCount(o)+' controls</strong><span>'+E(o.code)+'</span>'+pill(o.developer_branch_creation_locked?'Branch creation locked':'Branch creation open')+'</div>'+field('Search controls','platform_search','search','','id="platform-search" placeholder="e.g. payroll, branch, attendance"')+groups.map(([heading,icon,items],i)=>'<details class="platform-group" data-platform-group '+(i===0?'open':'')+'><summary>'+E(icon+' '+heading)+'<span>'+items.length+'</span></summary><div class="platform-grid">'+items.map(x=>'<button type="button" class="platform-control" data-platform-control data-act="'+E(x.act)+'"><strong>'+E(x.label)+'</strong>'+(x.badge?'<span class="dev-tag">'+E(x.badge)+'</span>':'')+'<small>'+E(x.description)+'</small></button>').join('')+'</div></details>').join(''));
+  const p=await getCompany(api,id),o=p.company;const groups=platformCatalog(o).map(([label,icon,items])=>[label,icon,items.filter(x=>regionalAllows(s,x.act))]).filter(x=>x[2].length);const permittedCount=groups.reduce((n,x)=>n+x[2].length,0);
+  modal((s.data.regional?'Assigned control center · ':'Ultra control center · ')+o.name,'<div class="platform-header"><strong>'+permittedCount+' controls</strong><span>'+E(o.code)+'</span>'+pill(o.developer_branch_creation_locked?'Branch creation locked':'Branch creation open')+'</div>'+field('Search controls','platform_search','search','','id="platform-search" placeholder="e.g. payroll, branch, attendance"')+groups.map(([heading,icon,items],i)=>'<details class="platform-group" data-platform-group '+(i===0?'open':'')+'><summary>'+E(icon+' '+heading)+'<span>'+items.length+'</span></summary><div class="platform-grid">'+items.map(x=>'<button type="button" class="platform-control" data-platform-control data-act="'+E(x.act)+'"><strong>'+E(x.label)+'</strong>'+(x.badge?'<span class="dev-tag">'+E(x.badge)+'</span>':'')+'<small>'+E(x.description)+'</small></button>').join('')+'</div></details>').join(''));
   return true;
  }
  if(cmd==='platform-pick'){
@@ -133,7 +134,7 @@ export async function platformAction(act,s,h,dispatch){
   modal('New branch creation · '+o.name,form('<div class="notice">When locked, company owners cannot add another branch even if their plan has spare capacity. Existing branch edits, attendance and roster are unaffected. A verified developer can still add a branch within capacity.</div>'+check('Lock new branch creation for company', 'locked',!!o.developer_branch_creation_locked)+auditReason(),'Save branch lock'),v=>rpc(api,id,'branch_gate',{locked:v.locked,reason:v.reason}));return true;
  }
  if(cmd==='platform-branches'){
-  s.dataState.controlOrg=id;modal('Branches · '+o.name,'<div class="notice">'+p.branches.length+' / '+o.max_branches+' branches · owner creation '+(o.developer_branch_creation_locked?'locked':'open')+'</div>'+table(['Code','Name','GPS','Radius','Action'],p.branches.map(b=>[E(b.code),E(b.name),E(b.lat==null||b.lng==null?'Not configured':b.lat+', '+b.lng),E(b.radius_m+' m'),btn('Edit / lock','dev-branch-profile:'+b.id)]),'No branches')+bar(btn('Add branch as developer','platform-branch-add:'+id,'primary'),btn('Owner creation lock','platform-branch-gate:'+id),btn('Branch limit','platform-policy:'+id+':max_branches')));return true;
+  s.dataState.controlOrg=id;modal('Branches · '+o.name,'<div class="notice">'+p.branches.length+' / '+o.max_branches+' branches · owner creation '+(o.developer_branch_creation_locked?'locked':'open')+'</div>'+table(['Code','Name','GPS','Radius','Action'],p.branches.map(b=>[E(b.code),E(b.name),E(b.lat==null||b.lng==null?'Not configured':b.lat+', '+b.lng),E(b.radius_m+' m'),btn('Edit / lock','dev-branch-profile:'+b.id)]),'No branches')+bar(btn('Add branch as developer','platform-branch-add:'+id,'primary'),regionalAllows(s,'platform-branch-gate:'+id)?btn('Owner creation lock','platform-branch-gate:'+id):'',regionalAllows(s,'platform-policy:'+id+':max_branches')?btn('Branch limit','platform-policy:'+id+':max_branches'):''));return true;
  }
  if(cmd==='platform-branch-add'){
   modal('Create branch · '+o.name,form('<div class="notice">Developer creation is allowed even when the owner branch lock is enabled. Maximum branch capacity still applies.</div>'+field('Branch code','code','text','','required maxlength="60"')+field('Branch name','name','text','','required maxlength="100"')+field('Latitude','lat','number','','step="any" min="-90" max="90"')+field('Longitude','lng','number','','step="any" min="-180" max="180"')+field('Attendance radius (m)','radius_m','number',100,'required min="10" max="10000"')+auditReason(),'Create branch'),v=>rpc(api,id,'branch_create',v));return true;
