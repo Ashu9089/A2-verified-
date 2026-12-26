@@ -7,9 +7,10 @@ export function saveSession(s, keep=remember){if(s&&s.expires_in&&!s.expires_at)
 export function currentSession(){return session}
 async function call(path,{method='GET',body,token}={}){
  const headers={apikey:KEY,'Content-Type':'application/json',Authorization:'Bearer '+(token||KEY)};
- const res=await fetch(URL+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body)});
+ let res;try{res=await fetch(URL+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),...(path.endsWith('/inlist_v2_service_status')&&globalThis.AbortSignal?.timeout?{signal:AbortSignal.timeout(12000)}:{})});}catch(cause){const err=new Error(navigator.onLine===false?'No internet connection':'Unable to reach IN-LIST');err.network=true;window.dispatchEvent(new CustomEvent('inlist-network-error'));throw err;}
+
  const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{data=raw}
- if(!res.ok)throw new Error(data?.message||data?.msg||data?.error_description||data?.error||'Request failed ('+res.status+')');
+ if(!res.ok){const err=new Error(data?.message||data?.msg||data?.error_description||data?.error||'Request failed ('+res.status+')');err.status=res.status;if(err.message==='INLIST_MAINTENANCE')window.dispatchEvent(new CustomEvent('inlist-maintenance'));throw err;}
  return data;
 }
 export async function auth(path,body,method='POST',token){return call('/auth/v1/'+path,{method,body,token})}
@@ -18,9 +19,13 @@ export async function signUp(email,password){return auth('signup',{email,passwor
 export async function resend(email){return auth('resend',{email,type:'signup'})}
 export async function recover(email){const redirect='https://ashu9089.github.io/A2-verified-/v2/';return auth('recover?redirect_to='+encodeURIComponent(redirect),{email})}
 export async function verify(email,token,type){const s=await auth('verify',{email,token,type});if(s.access_token)saveSession(s);return s;}
+let refreshing=null;
 export async function refresh(){
+ if(refreshing)return refreshing;
  if(!session?.refresh_token)throw new Error('Sign in again');
- try{const s=await auth('token?grant_type=refresh_token',{refresh_token:session.refresh_token});saveSession(s);return s;}catch(e){saveSession(null);throw e;}
+ const original=session;
+ refreshing=(async()=>{try{const s=await auth('token?grant_type=refresh_token',{refresh_token:original.refresh_token});if(session===original)saveSession(s);else throw Error('Session changed');return s;}catch(e){if(session===original&&!e.network&&[400,401,403].includes(e.status))saveSession(null);throw e;}finally{refreshing=null}})();
+ return refreshing;
 }
 export async function token(){if(!session?.access_token)throw new Error('Sign in required');const expiry=session.expires_at||0;if(expiry && expiry<Date.now()/1000+30)await refresh();return session.access_token}
 export async function updatePassword(password){return auth('user',{password},'PUT',await token())}
