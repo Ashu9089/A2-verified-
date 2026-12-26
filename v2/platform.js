@@ -6,7 +6,7 @@ const getCompany=(api,org)=>api.rpc('developer_manage',{p_org:org,p_action:'comp
 const auditReason=()=>textarea('Audit reason','reason','','required minlength="3" maxlength="1000"');
 const bar=(...x)=>'<div class="row wrap">'+x.join('')+'</div>';
 const c=(label,description,act,badge='')=>({label,description,act,badge});
-const features=['attendance','roster','leave','overtime','approvals','chat','documents','profile','payroll','policies','holidays','directory','notifications','reports','geo','qr','biometric'];
+const features=['attendance','roster','leave','overtime','approvals','chat','documents','profile','payroll','appointment','policies','holidays','directory','notifications','reports','geo','qr','biometric'];
 const policies={
  plan:{label:'Subscription plan',type:'select',options:['free','paid'],hint:'Choose free or paid. Existing attendance remains intact.'},
  expires_on:{label:'Subscription expiry',type:'date',hint:'Empty date removes expiry.'},
