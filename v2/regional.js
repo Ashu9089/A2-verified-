@@ -11,6 +11,7 @@ export function regionalAllows(s,act){
  if(!s.data?.regional)return true;
  const [cmd,id,arg]=act.split(':');const any=(...ks)=>ks.some(k=>regionalHas(s,k));
  if(['dev-company','dev-back','refresh','platform-center'].includes(cmd))return true;
+ if(cmd.startsWith('photo-'))return id==='company'?regionalHas(s,'company_profile'):regionalHas(s,'staff');
  if(cmd==='platform-pick'){
   if(['all','active','inactive','suspended','invited','owners','no_manager','no_branch','locked','profile'].includes(arg))return regionalHas(s,'staff');
   if(arg==='permissions')return regionalHas(s,'staff_access');
@@ -50,7 +51,7 @@ export function regionalView(s){
  const permissions='<div class="feature-chips row">'+features.map(k=>'<span class="pill">'+E(REGIONAL_LABELS[k]||title(k))+'</span>').join('')+'</div>';
  if(s.page==='organizations'&&d){
   const o=d.profile?.company||d.company,c=d.counts||{},id=o.id;
-  const quick=[['Staff directory','platform-pick:'+id+':all'],['Attendance & roster','platform-pick:'+id+':attendance'],['Individual permissions','platform-pick:'+id+':permissions'],['Branch directory','platform-branches:'+id],['Company details','dev-company-profile:'+id],['Company audit','dev-audit:'+id],['Biometric health','platform-health:'+id],['Reports','dev-report:attendance'],['Review requests','control-requests:'+id],['Secure recovery','platform-pick:'+id+':reset']].filter(x=>regionalAllows(s,x[1]));
+  const quick=[['Staff directory','platform-pick:'+id+':all'],['Attendance & roster','platform-pick:'+id+':attendance'],['Individual permissions','platform-pick:'+id+':permissions'],['Branch directory','platform-branches:'+id],['Company details','dev-company-profile:'+id],['Company logo','photo-view:company:'+id],['Company audit','dev-audit:'+id],['Biometric health','platform-health:'+id],['Reports','dev-report:attendance'],['Review requests','control-requests:'+id],['Secure recovery','platform-pick:'+id+':reset']].filter(x=>regionalAllows(s,x[1]));
   return '<div class="topline"><div><div class="crumb">IN-LIST / Regional Developer / Assigned company</div><h1>'+E(o.name)+'</h1><p class="subtitle">'+E(o.code)+' · '+E(o.developer_city||'Unassigned city')+' / '+E(o.developer_state||'Unassigned state')+'</p></div>'+actions(btn('← Companies','dev-back'),btn('Refresh','dev-company:'+id))+'</div><div class="grid">'+
    '<section class="card platform-command-card"><div><span class="dev-tag">REGIONAL WORKSPACE</span><h2>Assigned controls</h2><p>Only the Master Developer’s delegated features are available for this company.</p>'+btn('Open assigned controls','platform-center:'+id,'primary')+'</div><div class="platform-command-count"><strong>'+features.length+'</strong><span>permission groups</span></div></section>'+
    metric('Active staff',c.active||0,'♙')+metric('Branches',d.branches?.length||0,'▦')+metric('Inactive staff',c.inactive||0,'−')+metric('Suspended staff',c.suspended||0,'!')+

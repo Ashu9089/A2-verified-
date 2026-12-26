@@ -94,3 +94,14 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 @keyframes inlist-marquee{from{transform:translateX(0)}to{transform:translateX(-100%)}}
 @media(prefers-reduced-motion:reduce){.service-marquee-text{animation:none;white-space:normal;padding-left:0;overflow-wrap:anywhere}}
 @media(max-width:460px){.service-screen{gap:15px}.service-screen-times{grid-template-columns:1fr}.service-marquee-label{font-size:10px}.service-admin-row>div:first-child{min-width:140px}}
+
+/* Private on-demand gallery photos; never preload a staff directory of pictures. */
+.inlist-profile-avatar{width:72px;height:72px;object-fit:cover;display:inline-grid;place-items:center;flex:none;border-radius:50%;overflow:hidden;border:2px solid #dfd5ed;background:#f2e9ff;color:#5b328c;font-size:22px;font-weight:800}
+.inlist-profile-avatar.company-logo{border-radius:16px;object-fit:contain;background:white}
+.photo-view-wrap{display:flex;align-items:center;justify-content:center;padding:12px;border:1px solid #e9e0f3;background:#faf7ff;border-radius:16px;min-height:140px}
+.profile-photo-view{display:block;max-width:min(100%,320px);width:100%;height:auto;aspect-ratio:1;object-fit:contain;border-radius:12px;background:white}
+.photo-placeholder{text-align:center;color:#74657d;display:grid;justify-items:center;gap:9px}
+.photo-gallery{border:1px dashed #ad92d0;border-radius:12px;background:#f9f5ff;padding:14px;gap:10px;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.photo-gallery input{max-width:100%;min-width:0}
+.photo-gallery small{color:#675b72;font-weight:400}
+.photo-controls{display:grid;gap:8px;border-top:1px solid #e8e0f1;padding-top:14px;margin-top:8px}
