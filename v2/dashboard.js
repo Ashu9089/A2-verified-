@@ -1,0 +1,91 @@
+import * as U from './ui.js';
+const {E,btn,field,form,table,empty,time,fmt,pill}=U;
+const cards=[
+ ['active','Active staff','♙','Currently active employees'],
+ ['inactive','Inactive staff','×','Inactive or suspended employees'],
+ ['checked_in',"Today's punch IN",'↳','First actual IN today (IST)'],
+ ['checked_out',"Today's punch OUT",'↲','Last actual OUT today (IST)'],
+ ['leave','On approved leave','▤','Approved leave covering today'],
+ ['late','Late today','◷','Published roster • beyond grace']
+];
+const byKey=new Map(cards.map(c=>[c[0],c]));
+const dateFmt=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const clockFmt=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',hour:'numeric',minute:'2-digit',second:'2-digit',hour12:true});
+const dayLabel=d=>dateFmt.format(new Date(d+'T12:00:00+05:30'));
+export function dashboardClockHtml(now=new Date()){
+ return '<div class="dashboard-clock" aria-label="India Standard Time"><span data-dashboard-day>'+E(dateFmt.format(now))+'</span><strong data-dashboard-time>'+E(clockFmt.format(now))+'</strong><small>IST · India Standard Time</small></div>';
+}
+// Update only two text nodes; no network request or dashboard re-render every second.
+export function updateDashboardClock(root=globalThis.document,now=new Date()){
+ if(!root)return;
+ const d=root.querySelector('[data-dashboard-day]'),t=root.querySelector('[data-dashboard-time]');
+ if(d&&t){const day=dateFmt.format(now),clock=clockFmt.format(now);if(d.textContent!==day)d.textContent=day;if(t.textContent!==clock)t.textContent=clock;}
+}
+export function dashboardStats(overview){
+ if(!overview)return U.card('Workforce overview','<p>Refresh to load live staff counts from Supabase.</p>');
+ const enabled=new Set(overview.allowed||[]);
+ const items=cards.filter(([key])=>enabled.has(key));
+ return items.length?items.map(([key,label,icon,sub])=>
+  '<button type="button" class="card quarter metric dashboard-metric" data-act="dashboard-list:'+key+'" aria-label="'+E(label+': '+overview[key]+'. View staff list')+'"><div class="row space"><span class="metric-label">'+E(label)+'</span><span class="metric-icon">'+E(icon)+'</span></div><strong>'+E(overview[key]??'—')+'</strong><span class="muted small dashboard-metric-help">'+E(sub)+' <span aria-hidden="true">›</span></span></button>').join(''):U.card('Workforce overview','<p>Workforce details are disabled for this account.</p>');
+}
+const labels={
+ active:'Currently active staff. The company owner is not counted.',
+ inactive:'Inactive and suspended staff. The company owner is not counted.',
+ checked_in:'One row per active employee who punched IN on the selected actual calendar date in IST.',
+ checked_out:'One row per active employee who punched OUT on this actual calendar date in IST. Includes a morning OUT for the preceding night duty.',
+ leave:'Active employees with an approved leave covering this day. Earned comp-off credits are not leave.',
+ late:'Employees whose first IN for the published duty starting on this date exceeded their configured grace. Actual late minutes and minutes beyond grace are shown.'
+};
+function listTable(kind,rows){
+ const heads=['Employee','Department','Branch'];
+ const cells=r=>['<strong>'+E(r.name)+'</strong><div class="muted small">'+E(r.employee_code)+'</div>',E(r.department||'—'),E(r.branch||'—')];
+ if(kind==='active'||kind==='inactive'){
+  heads.push('Designation','Status');return table(heads,rows.map(r=>[...cells(r),E(r.designation||'—'),pill(r.status)]),'No matching staff.');
+ }
+ if(kind==='checked_in'||kind==='checked_out'){
+  heads.push(kind==='checked_in'?'First IN (IST)':'Last OUT (IST)');return table(heads,rows.map(r=>[...cells(r),E(fmt(kind==='checked_in'?r.punch_in:r.punch_out))]),'No matching employees punched '+(kind==='checked_in'?'IN':'OUT')+'.');
+ }
+ if(kind==='leave'){
+  heads.push('Leave type','From','To','Status');return table(heads,rows.map(r=>[...cells(r),E(r.leave_type),E(r.leave_from),E(r.leave_to),pill('approved')]),'No matching employees on approved leave.');
+ }
+ heads.push('Scheduled start (IST)','Actual IN (IST)','Late by','Grace','Beyond grace');
+ return table(heads,rows.map(r=>[...cells(r),E(fmt(r.shift_start))+'<div class="muted small">'+E(r.shift_name||'Duty')+'</div>',E(fmt(r.punch_in)),'<span class="pill red">'+E(r.late_minutes)+' min</span>',E(r.late_grace)+' min',E(r.beyond_grace)+' min']),'No matching late employees.');
+}
+const rpc=(api,org,action,data={})=>api.rpc('dashboard',{p_org:org,p_action:action,p_data:data});
+export const loadDashboardOverview=(api,org)=>rpc(api,org,'summary');
+function valid(s,st){return s.org===st.org&&s.data?.me?.id===st.actor&&s.data?.me?.role==='owner'&&s.dataState.dashboardDetails===st&&Boolean(U.$('#dashboard-list-result'))&&Boolean(U.$('#dialog')?.open);}
+function showPage(st,res){
+ const el=U.$('#dashboard-list-result');if(!el)return;
+ const rows=res.rows||[],num=st.history.length+1;
+ st.next=res.next||null;st.ready=true;
+ el.innerHTML='<div class="row space dashboard-list-meta"><span class="muted small">Page '+num+' · '+rows.length+' staff shown</span><div class="row">'+(num>1?btn('Previous','dashboard-prev'):'')+(st.next?btn('Next','dashboard-next','primary'):'')+btn('Refresh list','dashboard-refresh')+'</div></div>'+listTable(st.kind,rows);
+}
+async function fetchPage(s,st,api){
+ if(!valid(s,st))return;
+ const el=U.$('#dashboard-list-result'),token=Symbol('dashboard-list');st.token=token;st.ready=false;
+ el.innerHTML='<div class="notice" role="status">Loading staff from Supabase…</div>';
+ try{
+  const res=await rpc(api,st.org,'list',{kind:st.kind,date:st.date,q:st.q,after:st.after});
+  if(!valid(s,st)||st.token!==token)return;
+  showPage(st,res);
+ }catch(err){if(valid(s,st)&&st.token===token){st.ready=true;el.innerHTML='<div class="notice warning">'+E(err.message)+'</div>'+btn('Try again','dashboard-refresh');}}
+}
+export async function dashboardAction(act,s,h){
+ const [cmd,k]=act.split(':');if(!['dashboard-list','dashboard-next','dashboard-prev','dashboard-refresh'].includes(cmd))return false;
+ if(!s.org||s.data?.me?.role!=='owner')throw Error('Company owner required');
+ if(cmd==='dashboard-list'){
+  const overview=s.data.overview;
+  if(!byKey.has(k)||!overview?.allowed?.includes(k))throw Error('Dashboard card access denied');
+  const st={org:s.org,actor:s.data.me.id,kind:k,date:overview.date,q:'',after:'',history:[],next:null,ready:false};
+  s.dataState.dashboardDetails=st;
+  h.modal(byKey.get(k)[1]+' · '+dayLabel(st.date),form('<div class="notice">'+E(labels[k])+'</div>'+field('Search name, employee code or department','q','search','','maxlength="100" placeholder="Search staff"')+'<div id="dashboard-list-result"></div>','Search'),async v=>{
+    if(!valid(s,st))return false;st.q=String(v.q||'').trim();st.after='';st.history=[];await fetchPage(s,st,h.api);return false;
+  });
+  await fetchPage(s,st,h.api);return true;
+ }
+ const st=s.dataState.dashboardDetails;if(!st||!valid(s,st)||!st.ready)return true;
+ if(cmd==='dashboard-next'){if(!st.next)return true;st.history.push(st.after);st.after=st.next;}
+ if(cmd==='dashboard-prev'){if(!st.history.length)return true;st.after=st.history.pop();}
+ await fetchPage(s,st,h.api);return true;
+}
+
