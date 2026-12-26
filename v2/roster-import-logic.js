@@ -33,12 +33,16 @@ export function detectRosterTitle(lines){
 export function daysInMonth(month){if(!/^20\d{2}-(0[1-9]|1[0-2])$/.test(month))throw Error('Choose a valid roster month');const [y,m]=month.split('-').map(Number);return new Date(Date.UTC(y,m,0)).getUTCDate();}
 const dateFor=(m,d)=>m+'-'+String(d).padStart(2,'0');
 const cleanCode=v=>String(v??'').trim().toUpperCase();
-export function parseRosterCsv(text,month,defaultPlace=''){
+export function rosterTemplateTitle(month){
+ daysInMonth(month);const [year,m]=month.split('-').map(Number);const label=new Intl.DateTimeFormat('en-IN',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(Date.UTC(year,m-1,1)));return 'DUTY ROSTER '+label.toUpperCase()+' ('+month+')';
+}
+export function rosterFilenameMonth(filename){const m=String(filename||'').match(/(?:^|[^A-Z])(?:IN-LIST-)?ROSTER[-_ ](20\d{2})[-_](0[1-9]|1[0-2])(?:[^0-9]|$)/i);return m?m[1]+'-'+m[2]:'';}
+export function parseRosterCsv(text,month,defaultPlace='',filename=''){
  const max=daysInMonth(month),rows=parseCsv(text);if(!rows.length)throw Error('CSV is empty');
  const headerIndex=rows.findIndex(r=>r.some(v=>idKeys.has(key(v))));
  if(headerIndex<0)throw Error('CSV needs an EMP ID / employee_code column');
  const header=rows[headerIndex],keys=header.map(key),id=keys.findIndex(k=>idKeys.has(k)),nm=keys.findIndex(k=>nameKeys.has(k)),pl=keys.findIndex(k=>placeKeys.has(k));
- const hint=detectRosterTitle(rows.slice(0,headerIndex));if(hint.month&&hint.month!==month)throw Error('CSV heading says '+hint.month+'. Select that roster month first.');
+ const hint=detectRosterTitle(rows.slice(0,headerIndex)),fileMonth=rosterFilenameMonth(filename);if(hint.month&&fileMonth&&hint.month!==fileMonth)throw Error('CSV heading and filename disagree. Download the correct month template.');if(hint.month&&hint.month!==month)throw Error('CSV heading says '+hint.month+'. Select that roster month first.');if(fileMonth&&fileMonth!==month)throw Error('CSV filename says '+fileMonth+'. Select that roster month first.');
  const place=defaultPlace.trim()||hint.place,groups=new Map();
  const dCol=keys.findIndex(k=>['date','workdate','dutydate'].includes(k)),sCol=keys.findIndex(k=>['shift','shiftcode','roster','duty'].includes(k));
  const group=(code,name,p)=>{const k=code+'|'+p,ex=groups.get(k);if(ex)return ex;const row={employee_code:code,name,place:p,cells:Array(max).fill(''),raw:Array(max).fill('')};groups.set(k,row);return row;};
@@ -54,7 +58,7 @@ export function parseRosterCsv(text,month,defaultPlace=''){
   for(const rr of rows.slice(headerIndex+1+skip)){const code=cleanCode(rr[id]);if(!code)continue;const g=group(code,String(rr[nm]||''),(rr[pl]||place).trim());for(const c of dayCols)put(g,c.n,rr[c.i]);}
  }
  if(!groups.size)throw Error('No employee rows were found');if(groups.size>100)throw Error('Maximum 100 employee rows per import; split the CSV');
- return {rows:[...groups.values()],place,month};
+ return {rows:[...groups.values()],place,month,boundMonth:hint.month||fileMonth||(dCol>=0&&sCol>=0?month:'')};
 }
 export function photoRows(ids,values,month,start,place=''){
  const n=daysInMonth(month);return ids.map((id,i)=>({employee_code:cleanCode(id),name:'',place,cells:Array.from({length:n},(_,d)=>d+1>=start&&d+1<start+values[i].length?normalizeShift(values[i][d+1-start])||'?':''),raw:Array.from({length:n},(_,d)=>d+1>=start&&d+1<start+values[i].length?String(values[i][d+1-start]??'?'):'')}));

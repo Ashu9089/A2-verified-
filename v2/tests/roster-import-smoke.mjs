@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {DEFAULT_TIMES,normalizeShift,parseRosterCsv,buildEntries,photoRows,daysInMonth,detectRosterTitle} from '../roster-import-logic.js';
+import {DEFAULT_TIMES,normalizeShift,parseRosterCsv,buildEntries,photoRows,daysInMonth,detectRosterTitle,rosterTemplateTitle,rosterFilenameMonth} from '../roster-import-logic.js';
 import {gridSpec,montagePixels,parseTsv} from '../roster-photo-ocr.js';
 import {canRosterImport,rosterImportAction} from '../roster-import.js';
 import {renderScreen} from '../modules.js';
@@ -21,6 +21,12 @@ const unknown=photoRows(['QA1'],[['E','?','WO']],month,1,'General Ward');
 assert.equal(buildEntries(unknown,month,DEFAULT_TIMES).errors.length,1);
 assert.equal(detectRosterTitle('GENERAL WARD\nDUTY ROSTER JAN-2027').month,month);
 assert.equal(daysInMonth('2028-02'),29);
+assert.match(rosterTemplateTitle(month),/JANUARY 2027/);
+assert.equal(rosterFilenameMonth('IN-LIST-Roster-2027-01 (1).csv'),month);
+assert.equal(parseRosterCsv(rosterTemplateTitle(month)+'\n'+header+'\n'+rows[0],month,'','IN-LIST-Roster-2027-01.csv').boundMonth,month);
+assert.throws(()=>parseRosterCsv(header+'\n'+rows[0],month,'','IN-LIST-Roster-2026-12.csv'),/filename says 2026-12/);
+assert.throws(()=>parseRosterCsv(rosterTemplateTitle(month)+'\n'+header+'\n'+rows[0],month,'','IN-LIST-Roster-2026-12.csv'),/heading and filename disagree/);
+
 assert.throws(()=>parseRosterCsv('DUTY ROSTER JAN-2027\n'+header+'\n'+rows[0],'2027-02'),/heading says/);
 const p=gridSpec([{x:0,y:0},{x:360,y:0},{x:360,y:100},{x:0,y:100},{x:100,y:0}]);assert(Math.abs(p.idFraction-100/360)<.001);
 const src={width:361,height:101,data:new Uint8ClampedArray(361*101*4).fill(255)};let montage=montagePixels(src,p,2,5,0,2,false);assert.equal(montage.width,520);assert.equal(montage.height,164);
