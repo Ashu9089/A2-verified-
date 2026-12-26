@@ -14,9 +14,11 @@ const me=s=>s.data.me, org=s=>s.data.org, owner=s=>me(s).role==='owner', manager
 const enabled=(s,f)=>org(s).features.includes(f);
 const permit=(s,f)=>owner(s)||Boolean(org(s).role_permissions?.[me(s).role]?.includes(f));
 const permittedStaff=(s,f)=>s.data.members.filter(m=>m.enabled&&m.role!=='owner'&&(owner(s)|| (permit(s,f)&&!['owner','admin','hr'].includes(m.role)&&((['admin','hr'].includes(me(s).role)&&m.branch_id===me(s).branch_id)||(me(s).role==='incharge'&&m.manager_id===me(s).id)))));
-const member=(s,id)=>s.data.members.find(m=>m.id===id);
+const memberIndex=new WeakMap(),branchIndex=new WeakMap();
+const lookup=(cache,rows,id)=>{let map=cache.get(rows);if(!map){map=new Map(rows.map(r=>[r.id,r]));cache.set(rows,map);}return map.get(id)};
+const member=(s,id)=>lookup(memberIndex,s.data.members,id);
 const name=(s,id)=>member(s,id)?.name||'Unknown member';
-const branch=(s,id)=>s.data.branches.find(b=>b.id===id)?.name||'Unassigned';
+const branch=(s,id)=>lookup(branchIndex,s.data.branches,id)?.name||'Unassigned';
 const staffOpts=(s,f)=>permittedStaff(s,f).map(m=>[m.id,m.employee_code+' · '+m.name]);
 const allOpts=s=>s.data.members.filter(m=>m.enabled&&m.id!==me(s).id).map(m=>[m.id,m.employee_code+' · '+m.name]);
 const branchOpts=s=>s.data.branches.map(b=>[b.id,b.code+' · '+b.name]);
@@ -24,7 +26,24 @@ const records=(s,k)=>s.data.records.filter(r=>r.kind===k);
 const head=(s,label,sub,act='')=>'<div class="topline"><div><div class="crumb">IN-LIST / '+E(s.org===null?'Developer':title(me(s).role))+' / '+E(label)+'</div><h1>'+E(label)+'</h1><p class="subtitle">'+E(sub)+'</p></div><div class="row">'+act+'</div></div>';
 const grid=body=>'<div class="grid">'+body+'</div>';
 const search=()=>'<input class="search" id="search" type="search" placeholder="Search records…" aria-label="Search">';
-const trow=(headers,rows,none)=>table(headers,rows,none).replaceAll('<tbody><tr>','<tbody><tr data-search-row>').replaceAll('</tr><tr>','</tr><tr data-search-row>');
+// Only the active page's table window is put into the DOM. Search still checks
+// the complete authorized snapshot, not just the displayed 75 rows.
+const TABLE_LIMIT=75;
+let tableContext=null;
+const unescapeText=html=>String(html).replace(/<[^>]*>/g,' ').replace(/&(amp|lt|gt|quot|#39);/g,(_,v)=>({amp:'&',lt:'<',gt:'>',quot:'"', '#39':"'"}[v])).replace(/\s+/g,' ').trim().toLowerCase();
+export function tableWindow(rows,query='',page=0,size=TABLE_LIMIT){
+ const q=String(query).trim().toLowerCase();
+ const filtered=q?rows.filter(row=>unescapeText(row.join(' ')).includes(q)):rows;
+ const pages=Math.max(1,Math.ceil(filtered.length/size)),index=Math.max(0,Math.min(pages-1,Number(page)||0));
+ return {rows:filtered.slice(index*size,index*size+size),total:filtered.length,pages,index};
+}
+const trow=(headers,rows,none)=>{
+ if(!tableContext)return table(headers,rows,none).replaceAll('<tbody><tr>','<tbody><tr data-search-row>').replaceAll('</tr><tr>','</tr><tr data-search-row>');
+ const {s}=tableContext,key=String(tableContext.ordinal++),pages=s.dataState.tablePages??={},query=s.filter||'';
+ const w=tableWindow(rows,query,pages[key]||0);pages[key]=w.index;
+ const controls=rows.length>TABLE_LIMIT?'<div class="row space" style="margin-top:10px"><span class="muted small">'+(w.total?String(w.index*TABLE_LIMIT+1)+'–'+Math.min((w.index+1)*TABLE_LIMIT,w.total)+' of '+w.total:'0 matching records')+'</span><div class="row">'+(w.index?btn('Previous','table-page:'+key+':'+(w.index-1)):'')+(w.index+1<w.pages?btn('Next','table-page:'+key+':'+(w.index+1),'primary'):'')+'</div></div>':'';
+ return '<div data-table-window>'+table(headers,w.rows,query?'No matching records.':none)+controls+'</div>';
+};
 const actions=(...xs)=>'<div class="row">'+xs.join('')+'</div>';
 const recordData=r=>r?.data||{};
 const scoped=(s,f)=>manager(s)&&permit(s,f);
@@ -129,7 +148,8 @@ function devView(s){
  metric('Free subscriptions',visibleRows.length-paid,'◇')+metric('Suspended',suspended,'!')+metric('Trash / archived',archived,'▣')+metric('Email pending',es.pending||0,'✉')+
  '<section class="card dev-list-head"><div class="row space"><div><h2>Company directory</h2><p class="muted">Select a company to view its operational workspace.</p></div>'+filters+'</div></section>'+ (cards||card('Companies',empty('No registered companies.'))));
 }
-export function renderScreen(s){if(s.org===null)return s.data.regional?regionalView(s):devView(s);switch(s.page){case'dashboard':return dashboard(s);case'employees':return employees(s);case'attendance':return attendance(s);case'roster':return roster(s);case'leave':return requests(s,'leave','Leave Management','Request and track leave');case'swap':return requests(s,'swap','Shift Swap','Request a shift exchange with a colleague');case'overtime':return requests(s,'overtime','Overtime','Calculate and claim roster-based overtime');case'approvals':return approvals(s);case'documents':return docs(s);case'payroll':return payroll(s);case'policies':return libraryRecords(s,'policy','Hospital / Company Policies','Published policies and employee rights');case'holidays':return libraryRecords(s,'holiday','Holiday List','Organization holidays');case'directory':return directory(s);case'profile':return profile(s);case'notifications':return notifications(s);case'geo':return geoPage(s);case'qr':return qrPage(s);case'biometric':return biometric(s);case'reports':return reports(s);case'settings':return settings(s);case'more':return more(s);case'chat':return chat(s);default:return dashboard(s)}}
+function screenContent(s){if(s.org===null)return s.data.regional?regionalView(s):devView(s);switch(s.page){case'dashboard':return dashboard(s);case'employees':return employees(s);case'attendance':return attendance(s);case'roster':return roster(s);case'leave':return requests(s,'leave','Leave Management','Request and track leave');case'swap':return requests(s,'swap','Shift Swap','Request a shift exchange with a colleague');case'overtime':return requests(s,'overtime','Overtime','Calculate and claim roster-based overtime');case'approvals':return approvals(s);case'documents':return docs(s);case'payroll':return payroll(s);case'policies':return libraryRecords(s,'policy','Hospital / Company Policies','Published policies and employee rights');case'holidays':return libraryRecords(s,'holiday','Holiday List','Organization holidays');case'directory':return directory(s);case'profile':return profile(s);case'notifications':return notifications(s);case'geo':return geoPage(s);case'qr':return qrPage(s);case'biometric':return biometric(s);case'reports':return reports(s);case'settings':return settings(s);case'more':return more(s);case'chat':return chat(s);default:return dashboard(s)}}
+export function renderScreen(s){const prev=tableContext;tableContext=s.org===null?null:{s,ordinal:0};try{return screenContent(s)}finally{tableContext=prev}}
 function memberForm(s,m){let can=owner(s);return form(lockedNotice(m)+'<div class="form-grid">'+field('Full name'+lockTag(m,'name'),'name','text',m?.name||'','required maxlength="100" '+lockAttr(m,'name'))+field('Employee ID'+lockTag(m,'employee_code'),'employee_code','text',m?.employee_code||'','required maxlength="60" '+lockAttr(m,'employee_code'))+(m?field('Verified email (unchangeable here)','email','email',m.email,'disabled'):field('Email for invitation','email','email','','required'))+select('Role','role',can?['employee','incharge','hr','admin']:['employee','incharge'],m?.role||'employee')+select('Branch','branch_id',can?branchOpts(s):branchOpts(s).filter(x=>x[0]===me(s).branch_id),m?.branch_id||me(s).branch_id,'required')+select('Reporting manager','manager_id',[['','None'],...s.data.members.filter(x=>x.enabled&&x.id!==m?.id&&x.role!=='employee').map(x=>[x.id,x.name+' · '+x.employee_code])],m?.manager_id||'')+field('Department'+lockTag(m,'department'),'department','text',m?.department||'',lockAttr(m,'department'))+field('Designation'+lockTag(m,'designation'),'designation','text',m?.designation||'',lockAttr(m,'designation'))+'</div>'+check('Account enabled','enabled',m?m.enabled:true)+(m?'':'<div class="notice">Staff creates their account using this exact email, verifies it, then joins your organization. No default passwords.</div>'),m?'Save employee':'Create invitation')}
 function branchForm(s,b){return form(lockedNotice(b)+'<div class="form-grid">'+field('Branch name','name','text',b?.name||'','required')+field('Branch code','code','text',b?.code||'','required')+field('Latitude','lat','number',b?.lat??'','step="any" min="-90" max="90"')+field('Longitude','lng','number',b?.lng??'','step="any" min="-180" max="180"')+field('Radius (metres)','radius_m','number',b?.radius_m||100,'required min="10" max="10000"')+'</div>'+btn('Use my current location','branch-location')+'<p class="muted">Save a verified branch location; do not use an offsite location.</p>')}
 function recordForm(s,k,r){let d=r?.data||{},formFields='';let target=records(s,k);if(['document','appointment','salary'].includes(k))formFields+=select('Employee','member_id',k==='document'?[...[ [me(s).id,'Myself'] ],...staffOpts(s,'documents').filter(x=>x[0]!==me(s).id)]:staffOpts(s,k==='salary'?'payroll':'documents'),r?.member_id||me(s).id,'required');
