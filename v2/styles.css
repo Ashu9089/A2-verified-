@@ -105,3 +105,11 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 .photo-gallery input{max-width:100%;min-width:0}
 .photo-gallery small{color:#675b72;font-weight:400}
 .photo-controls{display:grid;gap:8px;border-top:1px solid #e8e0f1;padding-top:14px;margin-top:8px}
+
+/* Payroll filters and selection stay responsive with bounded tables. */
+.pay-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0;padding:9px;border-radius:10px;background:#f6f0fc}
+.pay-toolbar .row{flex-wrap:wrap}
+[data-pay-select]{width:20px;height:20px;accent-color:#653698;vertical-align:middle;cursor:pointer}
+#pay-staff-output,#pay-calc-output,#pay-slip-output{min-width:0}
+#pay-staff-output .table-scroll,#pay-calc-output .table-scroll,#pay-slip-output .table-scroll{max-height:56vh;overflow:auto}
+#pay-staff-output th,#pay-calc-output th,#pay-slip-output th{position:sticky;top:0;background:#f2eaf9;z-index:1}
