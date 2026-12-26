@@ -1,3 +1,4 @@
+import {developerAppointmentAction} from './developer-appointments.js';
 import {appointmentAction,ensureAppointmentHome,clearAppointmentTransient} from './appointment-center.js';
 import {clearRosterImport} from './roster-import.js';
 import {updateDashboardClock,loadDashboardOverview} from './dashboard.js';
@@ -119,6 +120,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(act==='menu'){$('.side')?.classList.toggle('open');$('.overlay')?.classList.toggle('open');return}
  if(act.startsWith('table-page:')){const [,key,num]=act.split(':');if(/^\d+$/.test(key)&&/^\d+$/.test(num)){(dataState.tablePages??={})[key]=Number(num);patchLiveScreen()}return}
  if(act.startsWith('nav:')){const target=act.slice(4);if(navFor(snap,org===null).some(n=>n[0]===target)){await go(target)}else{toast('This feature is not enabled for your role or plan',true)}return}
+ if(await developerAppointmentAction(act,state,{api:API,modal,render:renderApp}))return;
  if(await appointmentAction(act,state,{api:API,modal,render:renderApp}))return;
  if(await payrollAction(act,state,{api:API,modal,render:renderApp}))return;
  if(await photoAction(act,state,{api:API,modal}))return;
