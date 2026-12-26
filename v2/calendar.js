@@ -120,7 +120,7 @@ const editable=kind==='roster'&&canEdit(c.member,'roster');h.modal(staff.find(m=
 const localTime=v=>v?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(v)):'';
 export const SHIFT_OPTIONS=[['morning','Morning (Pink)'],['evening','Evening (Dark green)'],['night','Night (Brown)'],['general','General Shift (Blue)'],['other','Other']];
 export const shiftTitle=type=>ROST[type]?.[0]||'Other shift';
-const defaults={morning:['08:00','14:00'],evening:['14:00','22:00'],night:['22:00','08:00'],general:['08:00','19:00'],other:['08:00','16:00'],off:['00:00','00:01']};
+const defaults={morning:['08:00','14:00'],evening:['14:00','20:00'],night:['20:00','08:00'],general:['10:00','19:00'],other:['08:00','16:00'],off:['00:00','00:01']};
 const pad=n=>String(n).padStart(2,'0');
 const parts=t=>{const [h,m]=(t||'08:00').split(':').map(Number);return [String(h%12||12),pad(m),h>=12?'PM':'AM'];};
 export function shiftTimeFields(label,key,value){const [hour,minute,period]=parts(value);return '<div class="shift-time"><span class="muted small">'+E(label)+'</span><div class="shift-time-inputs">'+select('Hour',key+'_h',Array.from({length:12},(_,i)=>String(i+1)),hour,'required')+select('Minute',key+'_m',Array.from({length:60},(_,i)=>pad(i)),minute,'required')+select('AM / PM',key+'_p',['AM','PM'],period,'required')+'</div></div>';}
