@@ -15,6 +15,7 @@ begin
  insert into public.inlist_v2_members(id,org_id,email,employee_code,name,role,auth_id,branch_id,manager_id) values
  (oid,orgid,oem,'OWNER','QA Owner','owner',ouid,bid,null),(mid,orgid,em,'QA001','QA Morning','employee',uid,bid,oid),
  (pid,orgid,p_em,'QA002','QA Evening','employee',p_uid,bid,oid),(third,orgid,'third@example.invalid','QA003','QA Night','employee',null,bid,oid),(outside,orgid,'outside@example.invalid','QA004','Other branch','employee',null,otherbid,oid);
+ update public.inlist_v2_members set designation='QA Nurse' where org_id=orgid and role<>'owner';
  insert into public.inlist_v2_rosters(org_id,member_id,work_date,start_at,end_at,shift_name,published,is_weekly_off,shift_blocks)
  select orgid,member_id,x::date,(x::date+st) at time zone 'Asia/Kolkata',((x::date+case when en<st then 1 else 0 end)+en) at time zone 'Asia/Kolkata',
  shift,true,false,jsonb_build_array(jsonb_build_object('type',lower(shift),'name',shift,'place',place,'start_at',(x::date+st) at time zone 'Asia/Kolkata','end_at',((x::date+case when en<st then 1 else 0 end)+en) at time zone 'Asia/Kolkata'))
@@ -57,7 +58,7 @@ begin
  denied=false;begin perform public.inlist_v2_action('request_create',orgid,payload||jsonb_build_object('start_date',d+1,'end_date',d+1,'own_version',pair#>>'{own,version}','partner_version',pair#>>'{partner,version}'));exception when others then denied=true;end;if not denied then raise exception 'Stale preview bypass';end if;
  pair=public.inlist_v2_shift_swap(orgid,'preview',jsonb_build_object('date',d+1,'partner_id',pid));
  r=public.inlist_v2_action('request_create',orgid,payload||jsonb_build_object('start_date',d+1,'end_date',d+1,'own_version',pair#>>'{own,version}','partner_version',pair#>>'{partner,version}'));rid=(r->>'id')::uuid;
- denied=false;begin perform public.inlist_v2_shift_swap(orgid,'preview',jsonb_build_object('date',d+2,'partner_id',third));exception when others then denied=true;end;if not denied then raise exception 'Calendar month limit bypass';end if;
+ if date_trunc('month',d)=date_trunc('month',d+2) then denied=false;begin perform public.inlist_v2_shift_swap(orgid,'preview',jsonb_build_object('date',d+2,'partner_id',third));exception when others then denied=true;end;if not denied then raise exception 'Calendar month limit bypass';end if;end if;
  -- Revoking a gate after submission must block final approval (but not cancellation).
  perform public.inlist_v2_shift_swap(orgid,'policy_save',jsonb_build_object('developer',true,'enabled',false,'monthly_limit',3,'advance_days',4,'reason','QA pause'));
  perform set_config('request.jwt.claim.sub',ouid::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',ouid,'role','authenticated')::text,true);

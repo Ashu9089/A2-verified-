@@ -17,25 +17,42 @@ function dutyHtml(r){
  return '<strong>'+E(r.shift_name)+'</strong><br>'+E(fmt(r.start_at))+' to '+E(fmt(r.end_at))+
  (Array.isArray(r.shift_blocks)?r.shift_blocks.map(b=>'<div class="muted small">'+E(b.name||b.type)+' · '+E(time(b.start_at))+'–'+E(time(b.end_at))+' · '+E(b.place||'')+'</div>').join(''):'');
 }
+export const swapApprovalTitle=mode=>({manager_owner:'Colleague → Reporting Manager → Owner',owner_only:'Colleague → Owner',peer_only:'Colleague acceptance = final approval'}[mode]||'Colleague → Reporting Manager → Owner');
+export function swapCanManualApprove(data,r){
+ if(r.kind!=='swap')return true;
+ if(!r.details?.partner_accepted)return false;
+ const mode=r.details.approval_mode||'manager_owner',me=data?.me;
+ if(mode==='peer_only')return false;
+ if(mode==='owner_only')return me?.role==='owner';
+ if(r.status==='manager_approved')return me?.role==='owner';
+ return r.status==='pending'&&me?.id===r.manager_id;
+}
+export function swapStage(r){
+ if(r.kind!=='swap'||!['pending','manager_approved'].includes(r.status))return '';
+ if(!r.details?.partner_accepted)return 'Waiting for colleague acceptance';
+ if(r.status==='manager_approved'||r.details?.approval_mode==='owner_only')return 'Waiting for Owner final approval';
+ if(r.details?.approval_mode==='peer_only')return 'Colleague final approval';
+ return 'Waiting for reporting manager / Owner';
+}
 export function swapRequestPreviewHtml(r){
  const d=r?.details;if(!d?.own_roster||!d?.partner_roster)return '';
- return '<div class="notice"><strong>Requested exchange · '+E(r.start_date)+'</strong><br>Requester: '+dutyLine(d.own_roster)+' → '+dutyLine(d.partner_roster)+'<br>Partner receives: '+dutyLine(d.own_roster)+(d.cutoff?'<br>Submit & final approval before '+E(fmt(d.cutoff)):'')+'</div>';
+ return '<div class="notice"><strong>Requested exchange · '+E(r.start_date)+'</strong><br>'+E(swapApprovalTitle(d.approval_mode))+'<br>Requester: '+dutyLine(d.own_roster)+' → '+dutyLine(d.partner_roster)+'<br>Partner receives: '+dutyLine(d.own_roster)+(d.cutoff?'<br>Submit & final approval before '+E(fmt(d.cutoff)):'')+'</div>';
 }
 export function swapPolicyNote(policy){
  if(!policy?.developer_enabled||!policy?.owner_enabled)return '<div class="notice warning">Shift Swap requires both Developer and Owner permission. Existing requests can still be cancelled/rejected.</div>';
- return '<div class="notice">Single duty date only. Monthly limit: '+E(policy.limit)+' per employee (pending and approved). Advance booking: '+E(policy.advance_days)+' days. Final approval before either shift starts.</div>';
+ return '<div class="notice">Single duty date only. Monthly limit: '+E(policy.limit)+' per employee (pending and approved). Advance booking: '+E(policy.advance_days)+' days. Final approval before either shift starts.<br>Same job designation, same branch, different shift type.<br>Approval: '+E(swapApprovalTitle(policy.approval_mode))+'</div>';
 }
 async function showSearch(s,h,st,q='',after=''){
  const r=await rpc(h,st.oid,false,'search',{date:st.date,q,after});
  st.q=q;st.after=after;st.next=r.next;st.rows=r.rows;st.own=r.own;st.policy=r.policy;
- h.modal('Swap duty · '+st.date,form('<div class="notice"><strong>Your published roster</strong><br>'+dutyHtml(r.own)+'<br>Month usage: '+E(r.policy.used)+' / '+E(r.policy.limit)+' swaps</div>'+
+ h.modal('Swap duty · '+st.date,form('<div class="notice"><strong>Your published roster</strong><br>'+dutyHtml(r.own)+'<br>Eligible colleagues: '+E(r.designation||s.data.me.designation||'Same designation')+' · different shift type<br>Month usage: '+E(r.policy.used)+' / '+E(r.policy.limit)+' swaps</div>'+
  field('Search employee ID or name','q','search',q,'maxlength="100" placeholder="Employee ID or name"')+
- table(['Colleague','Same-date duty','Select'],r.rows.map(x=>[E(x.employee_code+' · '+x.name)+(x.department?'<br><small>'+E(x.department)+'</small>':''),dutyHtml(x.duty),btn('Select swap partner','swap-center-select:'+x.id,'primary')]),'No eligible colleagues on this page. Search another name or date.')+
+ table(['Colleague','Same-date duty','Select'],r.rows.map(x=>[E(x.employee_code+' · '+x.name)+(x.designation?'<br><small>'+E(x.designation)+'</small>':'')+(x.department?'<br><small>'+E(x.department)+'</small>':''),dutyHtml(x.duty),btn('Select swap partner','swap-center-select:'+x.id,'primary')]),'No eligible same-designation colleagues on a different shift. Search another name or date.')+
  '<div class="row">'+(after?btn('First page','swap-center-first'):'')+(r.next?btn('Next 50','swap-center-next'):'')+(!st.fixed?btn('Change date','swap-center-date'):'')+'</div>','Search colleagues'),async v=>{await showSearch(s,h,st,v.q,'');return false;});
 }
 function chooseDate(s,h,st){
  const min=today(),max=swapDateMax(st.policy.advance_days);
- h.modal('Request Shift Swap',form(swapPolicyNote(st.policy)+field('Duty date (single date)','date','date',st.date||min,'required min="'+min+'" max="'+max+'"')+'<p class="muted">Choose a published future duty before its start time. Only eligible same-branch colleagues are shown.</p>','Find colleagues'),async v=>{
+ h.modal('Request Shift Swap',form(swapPolicyNote(st.policy)+field('Duty date (single date)','date','date',st.date||min,'required min="'+min+'" max="'+max+'"')+'<p class="muted">Choose a published future duty before its start time. Only eligible colleagues of the same job designation and branch on a different shift are shown.</p>','Find colleagues'),async v=>{
   if(v.date<min||v.date>max)throw Error('Date outside allowed swap window');st.date=v.date;await showSearch(s,h,st);return false;
  });
 }
@@ -52,7 +69,7 @@ async function showPreview(s,h,st,id){
  h.modal('Confirm shift exchange · '+st.date,form('<div class="notice"><strong>Final approval must happen before '+E(fmt(pair.cutoff))+'</strong><br>Both published roster entries (including timing and duty place) will exchange only after final approval.</div>'+
  table(['Staff','Current duty','After approval'],[[E(s.data.me.name),dutyHtml(pair.own),dutyHtml(pair.partner)],[E(peer.employee_code+' · '+peer.name),dutyHtml(pair.partner),dutyHtml(pair.own)]])+
  textarea('Reason for swap','reason','','required minlength="3" maxlength="1500"')+
- '<p class="muted">Your colleague receives the request; the existing reporting manager / Owner approval flow applies. A pending request reserves one monthly swap for both staff. Cancelled/rejected requests release it.</p>'+btn('← Search colleagues','swap-center-back'),'Submit swap request'),async v=>{
+ '<p class="muted">Approval flow: '+E(swapApprovalTitle(st.policy.approval_mode))+'. The colleague must accept first. A pending request reserves one monthly swap for both staff. Cancelled/rejected requests release it.</p>'+btn('← Search colleagues','swap-center-back'),'Submit swap request'),async v=>{
   await h.api.action('request_create',st.oid,{kind:'swap',start_date:st.date,end_date:st.date,partner_id:id,reason:v.reason,own_version:pair.own.version,partner_version:pair.partner.version});
   delete s.dataState.swapCenter;return true;
  });
@@ -63,6 +80,9 @@ async function showPolicy(s,h,oid,dev){
  check(dev?'Developer allows Shift Swap':'Owner allows Shift Swap','enabled',dev?!!p.developer_enabled:!!p.owner_enabled)+
  field(dev?'Maximum monthly swaps per staff':'Default monthly swaps per staff','monthly_limit','number',dev?p.developer_monthly_max:Math.min(p.owner_monthly_limit,p.developer_monthly_max),'required min="0" max="'+(dev?31:p.developer_monthly_max)+'" step="1"')+
  field(dev?'Maximum allowed days ahead':'How many days ahead can staff swap?','advance_days','number',dev?p.developer_advance_max:Math.min(p.owner_advance_days,p.developer_advance_max),'required min="0" max="'+(dev?366:p.developer_advance_max)+'" step="1"')+
+ '<h3>Approval chain</h3><div class="notice">Current: '+E(swapApprovalTitle(p.approval_mode))+'<br>Colleague acceptance is always required first.</div>'+
+ (dev?check('Allow colleague → direct Owner (skip reporting manager)','allow_skip_manager',!!p.developer_allow_skip_manager)+check('Allow colleague acceptance as final approval (automatic roster swap)','allow_peer_final',!!p.developer_allow_peer_final)+'<p class="muted small">Owner chooses the allowed route in company settings.</p>':
+ select('Company approval route','approval_mode',[['manager_owner',swapApprovalTitle('manager_owner')],...(p.developer_allow_skip_manager||p.developer_allow_peer_final?[['owner_only',swapApprovalTitle('owner_only')]]:[]),...(p.developer_allow_peer_final?[['peer_only',swapApprovalTitle('peer_only')]]:[])],p.approval_mode||'manager_owner','required'))+
  '<p class="muted">0 monthly swaps = disabled; 0 days ahead = same day only, before duty start. Monthly cap counts both requesting and receiving staff. No swap is possible once either scheduled duty starts or has punches.</p>'+
  '<div class="row">'+btn('Individual staff limits','swap-center-staff:'+oid,'primary')+'</div>'+reason(),'Save swap settings'),async v=>{
   await rpc(h,oid,dev,'policy_save',{...v,expected_updated_at:p.updated_at||null});await showPolicy(s,h,oid,dev);U.toast('Shift Swap policy saved');return false;

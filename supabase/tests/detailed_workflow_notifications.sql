@@ -37,7 +37,7 @@ begin
  if not exists(select from public.inlist_v2_email_outbox q join public.inlist_v2_notifications n on n.id=q.notification_id where n.org_id=orgid and n.member_id=mid and n.title='Leave — Approved' and q.body like '%Reviewed by: QA Owner (Owner)%') then raise exception 'Approval notice missing';end if;
  -- V37 adds explicit dual opt-in and same-branch swap validation.
  insert into public.inlist_v2_branches(id,org_id,code,name) values(bid,orgid,'MAIN','Synthetic branch');
- update public.inlist_v2_members set branch_id=bid where org_id=orgid;
+ update public.inlist_v2_members set branch_id=bid,designation='QA Nurse' where org_id=orgid;
  insert into inlist_v2_private.swap_policy(org_id,developer_enabled,owner_enabled) values(orgid,true,true);
  -- Verify real decision call sites for overtime and shift change using synthetic source records.
  insert into public.inlist_v2_requests(org_id,member_id,kind,status,start_date,end_date,reason,details,manager_id)

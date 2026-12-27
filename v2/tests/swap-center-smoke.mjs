@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {swapCanApply,swapDateAvailable,swapDateMax,openShiftSwap,shiftSwapAction,swapRequestPreviewHtml} from '../swap-center.js';
+import {swapCanApply,swapDateAvailable,swapDateMax,openShiftSwap,shiftSwapAction,swapRequestPreviewHtml,swapCanManualApprove,swapStage,swapApprovalTitle} from '../swap-center.js';
 import {regionalAllows} from '../regional.js';
 import {platformCatalog} from '../platform.js';
 import {navFor} from '../modules.js';
@@ -14,6 +14,16 @@ assert(!swapDateAvailable(data,{date,roster:{published:true,is_weekly_off:true,s
 assert.equal(swapDateMax(2,'2027-01-30'),'2027-02-01');
 assert(!regionalAllows({data:{regional:true,regional_permissions:['roster']}},'swap-center-policy:qa'));assert(regionalAllows({data:{regional:true,regional_permissions:['roster','company_settings']}},'swap-center-policy:qa'));
 assert(platformCatalog({id:'qa',features:[]}).flatMap(x=>x[2]).some(x=>x.act==='swap-center-policy:qa'));
+const req={kind:'swap',status:'pending',manager_id:'manager',details:{partner_accepted:false,approval_mode:'manager_owner'}};
+assert(!swapCanManualApprove({me:{id:'manager',role:'incharge'}},req));
+assert(!swapCanManualApprove({me:{id:'owner',role:'owner'}},req));
+const accepted={...req,details:{...req.details,partner_accepted:true}};
+assert(swapCanManualApprove({me:{id:'manager',role:'incharge'}},accepted));
+assert(!swapCanManualApprove({me:{id:'owner',role:'owner'}},accepted));
+assert(swapCanManualApprove({me:{id:'owner',role:'owner'}},{...accepted,status:'manager_approved'}));
+assert(swapCanManualApprove({me:{id:'owner',role:'owner'}},{...accepted,details:{...accepted.details,approval_mode:'owner_only'}}));
+assert(!swapCanManualApprove({me:{id:'owner',role:'owner'}},{...accepted,details:{...accepted.details,approval_mode:'peer_only'}}));
+assert.match(swapStage(req),/colleague/);assert.match(swapApprovalTitle('peer_only'),/final approval/);
 const own={member_id:'staff',date,shift_name:'Morning',start_at:date+'T08:00:00+05:30',end_at:date+'T14:00:00+05:30',version:'own-v',shift_blocks:[{name:'Morning',place:'Ward A',start_at:date+'T08:00:00+05:30',end_at:date+'T14:00:00+05:30'}]};
 const partner={member_id:'peer',date,shift_name:'Evening',start_at:date+'T14:00:00+05:30',end_at:date+'T20:00:00+05:30',version:'peer-v',shift_blocks:[{name:'Evening',place:'Ward B',start_at:date+'T14:00:00+05:30',end_at:date+'T20:00:00+05:30'}]};
 let modal,calls=[],submitted;
@@ -26,6 +36,6 @@ await modal.cb({reason:'QA exchange'});assert.deepEqual(submitted,{n:'request_cr
 await openShiftSwap(state,h,date);assert.match(modal.title,/Swap duty/);assert.equal(calls.at(-1).p_data.date,date);assert.doesNotMatch(modal.html,/Change date/);
 assert.match(swapRequestPreviewHtml({start_date:date,details:{own_roster:own,partner_roster:partner,cutoff:own.start_at}}),/Requester: Morning/);
 const owner={org:'qa',data:{...data,me:{role:'owner',id:'owner'}},dataState:{}};
-await shiftSwapAction('swap-center-policy',owner,h);assert.match(modal.html,/Default monthly swaps/);assert.match(modal.html,/How many days ahead/);
+await shiftSwapAction('swap-center-policy',owner,h);assert.match(modal.html,/Default monthly swaps/);assert.match(modal.html,/How many days ahead/);assert.match(modal.html,/Company approval route/);assert.doesNotMatch(modal.html,/value="peer_only"/);
 await shiftSwapAction('swap-center-staff:qa',owner,h);assert.match(modal.html,/Effective monthly limit/);await shiftSwapAction('swap-center-staff-edit:peer',owner,h);assert.match(modal.html,/Individual monthly limit/);
 console.log('PASS: gated nav and roster shortcut, single-date search, duty preview and cutoff, versioned submission, owner/staff settings and regional control');
