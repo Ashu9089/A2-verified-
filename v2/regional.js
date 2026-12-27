@@ -12,6 +12,7 @@ export function regionalAllows(s,act){
  const [cmd,id,arg]=act.split(':');const any=(...ks)=>ks.some(k=>regionalHas(s,k));
  if(['dev-company','dev-back','refresh','platform-center'].includes(cmd))return true;
  if(cmd==='platform-workflow-email')return regionalHas(s,'workflow_email');
+ if(cmd.startsWith('leave-center-'))return regionalHas(s,'company_settings')&&regionalHas(s,'approvals');
  if(cmd.startsWith('pay-'))return regionalHas(s,'payroll');
  if(cmd.startsWith('dev-appointment-'))return regionalHas(s,'appointment');
  if(cmd.startsWith('photo-'))return id==='company'?regionalHas(s,'company_profile'):regionalHas(s,'staff');
