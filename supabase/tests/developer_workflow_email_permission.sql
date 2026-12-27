@@ -11,9 +11,9 @@ begin
  insert into public.inlist_v2_organizations(id,code,name,org_type,features,active,max_staff) values
  (o,'QA-'||left(o::text,8),'QA workflow mail gate','hospital',array['notifications','roster','leave','overtime'],true,10),
  (o2,'QA-'||left(o2::text,8),'QA workflow mail gate','hospital',array['notifications'],true,10);
- insert into public.inlist_v2_members(id,org_id,email,employee_code,name,role) values
- (m,o,'workflow-mail-qa@example.invalid','001','Synthetic staff','employee'),
- (m2,o2,'workflow-mail-qa2@example.invalid','001','Synthetic staff 2','employee');
+ insert into public.inlist_v2_members(id,org_id,email,employee_code,name,role,auth_id) values
+ (m,o,em,'001','Synthetic verified staff','employee',a),
+ (m2,o2,'workflow-mail-qa2@example.invalid','001','Synthetic staff 2','employee',null);
  insert into public.inlist_v2_members(org_id,email,employee_code,name,role,auth_id) values
  (o,ordinary_email,'OWNER','Synthetic owner','owner',ordinary);
  j=public.inlist_v2_workflow_email(o,'get','{}');
