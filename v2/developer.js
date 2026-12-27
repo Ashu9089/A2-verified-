@@ -13,7 +13,7 @@ const actions=(...x)=>'<div class="row wrap">'+x.join('')+'</div>';
 const details=(rows)=>'<div class="dev-detail-grid">'+rows.map(([k,v])=>'<div><small>'+E(k)+'</small><strong>'+E(v??'—')+'</strong></div>').join('')+'</div>';
 const rpc=(api,org,action,data={})=>api.rpc('developer_manage',{p_org:org,p_action:action,p_data:data});
 const attendanceRpc=(api,org,action,data={})=>api.rpc('developer_attendance',{p_org:org,p_action:action,p_data:data});
-export async function loadDeveloperCompany(api,id){const [overview,profile]=await Promise.all([api.rpc('console',{p_org:id,p_action:'overview',p_data:{}}),rpc(api,id,'company_get')]);return {...overview,profile};}
+export async function loadDeveloperCompany(api,id){const [overview,profile]=await Promise.all([api.rpc('console',{p_org:id,p_action:'overview',p_data:{}}),rpc(api,id,'company_get')]);return {...overview,company:{...overview.company,developer_workflow_email_enabled:profile.company?.developer_workflow_email_enabled??overview.company?.developer_workflow_email_enabled??false},profile};}
 export function companyProfileCard(detail){
  const p=detail.profile;if(!p)return '';
  const o=p.company,c=p.counts;

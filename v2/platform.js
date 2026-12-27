@@ -18,7 +18,7 @@ const policies={
  ot_max_dates:{label:'Maximum OT dates per request',type:'number',min:1,max:31,hint:'Maximum number of dates staff can select.'},
  ot_reporting:{label:'Reporting manager OT approval',type:'boolean',hint:'Require reporting manager approval before final review.'},
  handover_required:{label:'Leave handover requirement',type:'boolean',hint:'Require a handover partner for leave.'},
- owner_request_email:{label:'Owner request email copy',type:'boolean',hint:'Allow the owner to receive new approval request copies.'},
+ owner_request_email:{label:'Owner request email copy',type:'boolean',hint:'Allow owner copies in the app; email requires the independent developer email permission.'},
  support_enabled:{label:'Company WhatsApp support visibility',type:'boolean',hint:'Show or hide the developer support contact.'},
  half_day:{label:'Half-day attendance policy',type:'halfday',hint:'Set worked-hours percentages and effective date.'}
 };
@@ -81,7 +81,7 @@ export function platformCatalog(o){
   c('Profile and document reviews','Review employee profile changes and uploaded records.','review-list:'+id),
   c('Branding & approval PDF','Manage company logo, authorized signature and approval PDF controls.','dev-brand:'+id),
   c('Chat moderation','Review audited conversation records and restore eligible messages.','control-chats:'+id),
-  policy('owner_request_email'),c('Company WhatsApp support visibility','Show or hide support contact for the company.','control-support:'+id),
+  c('Workflow email permission','Allow staff workflow notification emails only with developer permission. In-app alerts and login emails are separate.','platform-workflow-email:'+id,o.developer_workflow_email_enabled?'ON':'OFF'),policy('owner_request_email'),c('Company WhatsApp support visibility','Show or hide support contact for the company.','control-support:'+id),
   c('Email delivery status','Check queue, sent and failed email statuses.','platform-email:'+id),
   c('Create configuration backup','Back up company configuration without altering staff history.','dev-backup-create:'+id),
   c('Restore configuration backup','Restore saved settings with a pre-restore snapshot.','dev-backups:'+id),
@@ -120,6 +120,12 @@ export async function platformAction(act,s,h,dispatch){
   const p=s.dataState.platformPick,m=p?.rows.find(m=>m.id===id);if(!m||!picks[p.mode])throw Error('Choose a listed employee');s.dataState.controlOrg=p.oid;s.dataState.controlRows=p.rows;
   if(p.mode==='roster'&&m.role==='owner')throw Error('Choose a non-owner staff account for roster assignment');
   await dispatch(picks[p.mode].target+':'+id);return true;
+ }
+ if(cmd==='platform-workflow-email'){
+  if(!regionalAllows(s,act))throw Error('Developer workflow email permission required');
+  const current=await api.rpc('workflow_email',{p_org:id,p_action:'get',p_data:{}});
+  modal('Workflow email permission · '+current.company,form('<div class="notice">'+pill(current.enabled?'Enabled':'Disabled by developer')+'<p>Controls company workflow emails for roster updates, leave, overtime, shift swaps, missed punches, appointment letters, payroll and other activity notices. In-app notifications remain available. Login verification and password-reset emails are unaffected.</p></div>'+check('Allow workflow emails to company staff and managers','enabled',current.enabled)+auditReason()+'<p class="muted small">OFF prevents new workflow emails and cancels pending unsent messages. ON applies only to new events; previously suppressed notices will not be mailed later.</p>','Save email permission'),async v=>await api.rpc('workflow_email',{p_org:id,p_action:'set',p_data:{enabled:v.enabled,reason:v.reason}}));
+  return true;
  }
  if(cmd==='platform-email'){U.$('#dialog')?.close();await h.go('email');return true;}
  if(cmd==='platform-create-company'){

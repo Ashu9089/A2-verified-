@@ -8,6 +8,7 @@ const p={company:o,branches:[b],owners:[],counts:{total:1,joined:0,invited:1},ve
 let modal, calls=[],dispatched=[];
 globalThis.document={querySelector:()=>({textContent:'',innerHTML:'',style:{},close(){}})};
 const api={rpc:async(name,d)=>{calls.push({name,d});if(name==='developer_manage'&&d.p_action==='company_get')return p;
+if(name==='workflow_email'&&d.p_action==='get')return {company:o.name,code:o.code,enabled:false};
 if(name==='developer_platform'){
  if(d.p_action==='staff_find')return {rows:[m]};
  if(d.p_action==='health')return {company:o,staff:{total:1,active:1,inactive:0,suspended:0,invited:1,no_branch:0,no_manager:1,locked:0,individual_permissions:0},branches:{total:1,geo_missing:1},biometric:{devices:0,inbox:0,unmatched:0},requests:{pending:0}};
@@ -17,8 +18,9 @@ const s={org:null,page:'organizations',data:{organizations:[o]},dataState:{compa
 const h={api,modal:(heading,html,cb)=>{modal={heading,html,cb}},go:async p=>{s.page=p}};
 const dispatch=async a=>{dispatched.push(a)};
 const list=platformCatalog(o).flatMap(x=>x[2]);assert(platformCount(o)>=50);assert.equal(new Set(list.map(x=>x.act)).size,list.length,'All command routes should be distinct');
-assert.match(commandCenterCard(s.dataState.companyDetail),/78 developer controls/);
-await platformAction('platform-center:org',s,h,dispatch);assert.equal((modal.html.match(/data-platform-control/g)||[]).length,78);assert.match(modal.html,/LOCKED/);
+assert.match(commandCenterCard(s.dataState.companyDetail),/79 developer controls/);
+await platformAction('platform-center:org',s,h,dispatch);assert.equal((modal.html.match(/data-platform-control/g)||[]).length,79);assert.match(modal.html,/LOCKED/);
+await platformAction('platform-workflow-email:org',s,h,dispatch);assert.match(modal.html,/Disabled by developer/i);assert.doesNotMatch(modal.html,/name="enabled" checked/);await modal.cb({enabled:true,reason:'QA email permission'});assert.deepEqual(calls.find(x=>x.name==='workflow_email'&&x.d.p_action==='set').d.p_data,{enabled:true,reason:'QA email permission'});
 await platformAction('platform-branch-gate:org',s,h,dispatch);assert.match(modal.html,/name="locked" checked/);await modal.cb({locked:false,reason:'QA rollback'});
 assert.deepEqual(calls.find(x=>x.d.p_action==='branch_gate').d.p_data,{locked:false,reason:'QA rollback'});
 await platformAction('platform-branch-add:org',s,h,dispatch);await modal.cb({name:'QA',code:'QA',reason:'QA rollback'});
@@ -31,4 +33,4 @@ await platformAction('platform-health:org',s,h,dispatch);assert.match(modal.html
 await platformAction('platform-create-company',s,h,dispatch);await modal.cb({name:'QA',owner_email:'qa@example.invalid',reason:'QA rollback'});
 assert(calls.some(x=>x.d.p_action==='company_create'&&x.d.p_org===null));
 for(const a of ['branch_create','staff_invite','policy','feature','health'])assert(calls.some(x=>x.d.p_action===a),a);
-console.log('PASS: 78 distinct command routes; branch gate, creation, staff invitation, policy, feature, picker, health, company creation and audit-reason wiring');
+console.log('PASS: 79 distinct command routes; branch gate, creation, staff invitation, policy, feature, picker, health, company creation and audit-reason wiring');
