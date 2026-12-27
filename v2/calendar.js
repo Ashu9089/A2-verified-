@@ -131,11 +131,68 @@ export function shiftPicker(key,selected,allowNone=false,allowOff=false){return 
 export function bindShiftDefaults(key,startKey,endKey){const el=U.$('[name="'+key+'"]'),preview=U.$('#shift-preview-'+key);if(!el)return;el.addEventListener('change',()=>{const d=defaults[el.value];if(d){setTime(startKey,d[0]);setTime(endKey,d[1]);}if(preview)preview.innerHTML=el.value?tag(el.value,'roster',shiftTitle(el.value)):'';});}
 export function rosterEditor(s,h,opts,r,memberId,date,advanced){
  const saved=blocks(r),a=saved[0],b=saved[1];
- if(!advanced){const typ=a?.type||'general';h.modal(r?'Edit roster':'Assign shift',form(select('Employee','member_id',opts,r?.member_id||memberId||'','required')+field('Roster date','date','date',r?.work_date||date||today(),'required')+shiftPicker('type1',typ)+shiftTimeFields('Start time (IST)','start1',a?localTime(a.start_at):defaults[typ][0])+shiftTimeFields('End time (IST)','end1',a?localTime(a.end_at):defaults[typ][1])+check('Publish immediately','published',r?r.published:true)),async v=>{const start=readShiftTime(v,'start1'),end=readShiftTime(v,'end1');if(start===end)throw Error('Shift start and end must differ');await h.api.action('roster_save',s.org,{member_id:v.member_id,date:v.date,published:v.published,shift_name:shiftTitle(v.type1),start_at:isodate(v.date,start),end_at:isodate(end<start?nextDay(v.date):v.date,end)});});bindShiftDefaults('type1','start1','end1');return;}
+ if(!advanced){const typ=a?.type||'general';h.modal(r?'Edit roster':'Assign shift',form(select('Employee','member_id',opts,r?.member_id||memberId||'','required')+field('Roster date','date','date',r?.work_date||date||today(),'required')+shiftPicker('type1',typ)+shiftTimeFields('Start time (IST)','start1',a?localTime(a.start_at):defaults[typ][0])+shiftTimeFields('End time (IST)','end1',a?localTime(a.end_at):defaults[typ][1])+check('Publish immediately','published',r?r.published:true)+btn('Assign date range / whole month','roster-batch'+((r?.member_id||memberId)?':'+(r?.member_id||memberId):''))),async v=>{const start=readShiftTime(v,'start1'),end=readShiftTime(v,'end1');if(start===end)throw Error('Shift start and end must differ');await h.api.action('roster_save',s.org,{member_id:v.member_id,date:v.date,published:v.published,shift_name:shiftTitle(v.type1),start_at:isodate(v.date,start),end_at:isodate(end<start?nextDay(v.date):v.date,end)});});bindShiftDefaults('type1','start1','end1');return;}
  const part=(i,v)=>{const typ=v?.type||(i===1?'general':''), def=defaults[typ]||defaults.general;return '<div class="cal-shift-editor"><h3>'+(i===1?'First shift':'Second shift (optional)')+'</h3>'+shiftPicker('type'+i,typ,i===2)+shiftTimeFields('Start time (IST)','start'+i,v?localTime(v.start_at):def[0])+shiftTimeFields('End time (IST)','end'+i,v?localTime(v.end_at):def[1])+field('Duty place / unit','place'+i,'text',v?.place==='Not specified'?'':v?.place||'','maxlength="150"')+'</div>';};
- h.modal(r?'Edit roster':'Assign roster',form(select('Employee','member_id',opts,r?.member_id||memberId||'','required')+field('Roster date','date','date',r?.work_date||date||today(),'required')+select('Day type','day_type',[['duty','Duty shift'],['off','Weekly off']],r?.is_weekly_off?'off':'duty')+'<p class="muted small">Select Weekly off to ignore shift fields. Time is in IST (AM/PM). End before start means next day. Two shifts cannot overlap.</p>'+part(1,a)+part(2,b)+check('Publish immediately','published',r?r.published:true),'Save roster'),async v=>{
+ h.modal(r?'Edit roster':'Assign roster',form(select('Employee','member_id',opts,r?.member_id||memberId||'','required')+field('Roster date','date','date',r?.work_date||date||today(),'required')+select('Day type','day_type',[['duty','Duty shift'],['off','Weekly off']],r?.is_weekly_off?'off':'duty')+'<p class="muted small">Select Weekly off to ignore shift fields. Time is in IST (AM/PM). End before start means next day. Two shifts cannot overlap.</p>'+part(1,a)+part(2,b)+check('Publish immediately','published',r?r.published:true)+btn('Assign date range / whole month','roster-batch'+((r?.member_id||memberId)?':'+(r?.member_id||memberId):'')),'Save roster'),async v=>{
  const payload={member_id:v.member_id,date:v.date,published:v.published,is_weekly_off:v.day_type==='off',shift_blocks:[]};if(!payload.is_weekly_off){let lastEnd=null,firstStart=null;for(let i=1;i<=2;i++){if(!v['type'+i])continue;let start=readShiftTime(v,'start'+i),end=readShiftTime(v,'end'+i),place=v['place'+i]?.trim(),name=shiftTitle(v['type'+i]);if(start===end||!place)throw Error('Enter distinct start/end times and duty place for shift '+i);let d=v.date;if(lastEnd!==null&&ms(isodate(d,start))<firstStart)d=nextDay(d);let sa=isodate(d,start),ea=isodate(end<start?nextDay(d):d,end);if(lastEnd!==null&&ms(sa)<lastEnd)throw Error('Second shift overlaps the first shift');firstStart??=ms(sa);lastEnd=ms(ea);if(lastEnd-firstStart>24*3600000)throw Error('Both shifts must fit within 24 hours');payload.shift_blocks.push({type:v['type'+i],name,place,start_at:sa,end_at:ea});}}
  await h.api.action('roster_save',s.org,payload);
  });bindShiftDefaults('type1','start1','end1');bindShiftDefaults('type2','start2','end2');
+}
+// Range assignments use one server-side save per group of whole employees.
+// Each employee's complete range stays in a single RPC; the backend generates one notice.
+export function rosterRangeDates(mode,month,from,through){
+ if(mode==='month'){if(!validMonth(month))throw Error('Select the roster month');const days=dateKeys(month);return [days[0],days.at(-1)];}
+ if(mode==='single')through=from;
+ const ok=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!Number.isNaN(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+ if(!ok(from)||!ok(through)||through<from||(Date.parse(through)-Date.parse(from))/86400000>30)throw Error('Choose up to 31 valid duty dates');
+ return [from,through];
+}
+export function rosterTargetBatches(ids){const out=[];for(let i=0;i<ids.length;i+=5)out.push(ids.slice(i,i+5));return out;}
+export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,memberLabel='',advanced=true}={}){
+ const rpc=(p_action,p_data)=>h.api.rpc('roster_batch',{p_org:oid,p_action,p_data:{...p_data,developer:dev}});
+ let targets=[];
+ if(memberId)targets=[{id:memberId,employee_code:'',name:memberLabel}];
+ else{
+  let after='';do{const r=await rpc('targets',{after});targets.push(...r.rows);if(r.next&&r.next===after)throw Error('Staff list could not be loaded');after=r.next||'';}while(after);
+  targets.sort((a,b)=>a.employee_code.localeCompare(b.employee_code));
+ }
+ if(!targets.length)throw Error('No active staff in your roster scope');
+ const todayDate=today(),month=s.dataState?.calendars?.roster?.month||todayDate.slice(0,7);
+ const choices=targets.map(t=>[t.id,(t.employee_code?t.employee_code+' · ':'')+t.name+(t.department?' · '+t.department:'')]);
+ h.modal('Assign roster · date range / whole month',form(
+ '<div class="notice">Choose one employee or all active staff you can manage. A published date range sends one grouped roster notice per changed employee. Existing rosters are preserved unless you explicitly replace them.</div>'+
+ (memberId?'<p><strong>'+E(memberLabel)+'</strong></p>':select('Employee scope','member_id',[['all','All eligible active staff ('+targets.length+')'],...choices],targets[0].id,'required'))+
+ select('Roster dates','mode',[['single','Single date'],['month','All dates of selected month'],['range','Custom date range']],'month')+
+ '<div id="roster-batch-month">'+field('Roster month','month','month',month)+'</div><div id="roster-batch-from">'+field('From date / single date','from','date',todayDate)+'</div><div id="roster-batch-through">'+field('Through date','through','date',todayDate)+'</div>'+
+ shiftPicker('type','general',false,advanced)+shiftTimeFields('Start time (IST)','start','10:00')+shiftTimeFields('End time (IST)','end','19:00')+
+ (advanced?field('Duty place / unit','place','text','','maxlength="150"'):'')+
+ (dev?U.textarea('Audit reason','reason','','required minlength="3" maxlength="1000"'):check('Publish immediately (uncheck to save drafts)','published',true))+
+ check('Replace existing rosters, including weekly offs (originals audited)','replace_existing',false)+
+ '<p class="muted small">All dates includes Sundays. Keep replacement OFF to fill only empty dates; use Weekly off separately when needed. Night shift ends next morning. Developer workflow email permission still applies.</p>','Review assignment'),async v=>{
+  const [from,through]=rosterRangeDates(v.mode,v.month,v.from,v.through),start=readShiftTime(v,'start'),end=readShiftTime(v,'end');
+  if(v.type!=='off'&&(start===end||(advanced&&!v.place?.trim())))throw Error('Enter distinct shift times and duty place');
+  const ids=memberId?[memberId]:v.member_id==='all'?targets.map(x=>x.id):targets.filter(x=>x.id===v.member_id).map(x=>x.id);
+  if(!ids.length)throw Error('Select staff');
+  const count=Math.round((Date.parse(through)-Date.parse(from))/86400000)+1;
+  const payload={from,through,type:v.type,start,end,place:v.place||'',reason:v.reason||'',published:dev||v.published,replace_existing:!!v.replace_existing,confirmed:true};
+  const staffLabel=ids.length===1?targets.find(x=>x.id===ids[0])?.name:'All '+ids.length+' eligible active staff';
+  h.modal('Confirm roster batch',form('<div class="notice"><strong>'+E(staffLabel)+'</strong><br>'+E(from)+' to '+E(through)+' · '+count+' dates<br>'+E(shiftTitle(v.type))+(v.type==='off'?'': ' · '+E(start+'–'+end)+' IST · '+E(v.place||''))+'<br>Up to '+(ids.length*count)+' duty records · '+(payload.published?'Publish':'Draft')+'</div>'+
+  '<div class="notice '+(payload.replace_existing?'warning':'')+'">'+(payload.replace_existing?'Existing duties and weekly offs in this range may be replaced. Original rows will be audited.':'Existing duties and weekly offs are skipped.')+'<br>'+(payload.published?'One grouped notification per changed employee; emails only when Developer permits.':'Drafts generate no email or notification.')+'</div>'+
+  check('I confirm the staff, date range and shift assignment','confirmed',false,'required')+'<div id="roster-batch-progress" role="status"></div>','Save roster batch'),async c=>{
+    if(!c.confirmed)throw Error('Confirm assignment');let saved=0,skipped=0,notified=0,done=0;
+    const box=U.$('#roster-batch-progress');
+    try{for(const member_ids of rosterTargetBatches(ids)){
+      if(!dev&&s.org!==oid)throw Error('Organization changed');
+      if(box)box.textContent='Saving '+done+' / '+ids.length+' staff…';
+      const r=await rpc('save',{...payload,member_ids});saved+=r.saved;skipped+=r.skipped;notified+=r.notified;done+=member_ids.length;
+    }}catch(e){if(box)box.textContent=done+' staff completed; '+saved+' duty dates saved. Review before retrying.';throw Error('Completed '+done+' staff. '+e.message);}
+    let reloadWarning='';try{await h.reload();}catch{reloadWarning='<p class="muted">Saved, but refresh the roster to see changes.</p>';}
+    h.modal('Roster assignment complete','<div class="notice success"><strong>'+saved+' duty dates saved</strong><br>'+skipped+' existing / unchanged dates skipped<br>'+notified+' grouped in-app notices; email is subject to Developer permission and verified recipient.</div>'+reloadWarning+'<div class="row end">'+btn('Close','close-dialog','primary')+'</div>');return false;
+  });return false;
+ });
+ bindShiftDefaults('type','start','end');
+ const mode=U.$('[name="mode"]'),sync=()=>{for(const [key,visible] of [['month',mode.value==='month'],['from',mode.value!=='month'],['through',mode.value==='range']]){
+ const div=U.$('#roster-batch-'+key);div.hidden=!visible;const input=div.querySelector('input');input.required=visible;input.disabled=!visible;
+ }};mode.addEventListener('change',sync);sync();
 }
 export function ownerCalSettings(s,h){const o=s.data.org,allowed=CAL_KINDS.filter(f=>o.calendar_features?.includes(f)&&o.features.includes(f));h.modal('Employee calendar permissions',form('<div class="notice">Developer must first enable calendar features. Only grant the calendars employees may view; punch IN/OUT remains available if Attendance is enabled.</div>'+CAL_KINDS.map(f=>check(title(f)+' calendar & date details','show_'+f,o.employee_calendar_features?.includes(f)&&allowed.includes(f),allowed.includes(f)?'':'disabled')).join('')),async v=>h.api.action('owner_settings',s.org,{employee_calendar_features:allowed.filter(f=>v['show_'+f])}));}
