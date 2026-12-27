@@ -65,7 +65,7 @@ export async function developerAction(act,s,h){
   if(cmd==='dev-attendance'){
    const from=today().slice(0,7)+'-01',to=today();
    const display=async v=>{const data=await attendanceRpc(api,oid,'list',{...v,member_id:id});s.dataState.devAttendance={oid,member:id,rows:data.rows,from:v.from,to:v.to};const box=U.$('#dev-attendance-result');if(!box)return;
-    box.innerHTML='<div class="notice">'+data.rows.length+' recorded punches · '+data.roster.length+' roster days</div><h3>Paired attendance</h3>'+table(['Duty date','Actual time (IST)','Direction','Scans / review'],(data.effective_rows||[]).map(x=>[E(x.work_date),E(fmt(x.punch_at)),pill(x.direction)+(x.inferred?'<div class="muted small">Auto-paired · device: '+E(x.raw_direction)+'</div>':''),E(x.scan_count||1)+(x.needs_review?' · Review':'')]),'No paired punches.')+'<h3>Original recorded punches (raw)</h3>'+table(['Duty date','Actual time (IST)','Direction','Source','Action'],data.rows.map(x=>[E(x.work_date||U.dateOf(x.punch_at)),E(fmt(x.punch_at)),pill(x.direction),E(title(x.source)),rb('Correct','dev-punch-edit:'+x.id)]),'No punches in selected dates.')+'<h3>Roster</h3>'+table(['Date','Shift','From','To','Status'],data.roster.map(x=>[E(x.work_date),E(x.is_weekly_off?'Weekly off':x.shift_name),E(x.is_weekly_off?'—':time(x.start_at)),E(x.is_weekly_off?'—':time(x.end_at)),pill(x.published?'published':'draft')]),'No published or draft shifts.');
+    box.innerHTML='<div class="notice">'+data.rows.length+' recorded punches · '+data.roster.length+' roster days</div><h3>Paired attendance</h3>'+table(['Duty date','Actual time (IST)','Direction','Scans / review'],(data.effective_rows||[]).map(x=>[E(x.work_date),E(fmt(x.punch_at)),pill(x.direction)+(x.inferred?'<div class="muted small">Auto-paired · device: '+E(x.raw_direction)+'</div>':''),E(x.scan_count||1)+(x.needs_review?' · Review':'')]),'No paired punches.')+'<h3>Recorded attendance punches (including audited corrections)</h3>'+table(['Duty date','Actual time (IST)','Direction','Source','Action'],data.rows.map(x=>[E(x.work_date||U.dateOf(x.punch_at)),E(fmt(x.punch_at)),pill(x.direction),E(title(x.source)),rb('Correct','dev-punch-edit:'+x.id)]),'No punches in selected dates.')+'<h3>Roster</h3>'+table(['Date','Shift','From','To','Status'],data.roster.map(x=>[E(x.work_date),E(x.is_weekly_off?'Weekly off':x.shift_name),E(x.is_weekly_off?'—':time(x.start_at)),E(x.is_weekly_off?'—':time(x.end_at)),pill(x.published?'published':'draft')]),'No published or draft shifts.');
    };
    modal('Attendance & roster · '+m.name,form('<div class="form-grid">'+field('Duty date from','from','date',from,'required')+field('Duty date to','to','date',to,'required')+'</div>'+actions(rb('Add missing punch','control-punch:'+id),m.role!=='owner'?rb('Edit roster','control-roster:'+id):'',rb('Back to employee','dev-staff-detail:'+id))+'<div id="dev-attendance-result">Loading…</div>','Load records'),async v=>{await display(v);return false;});await display({from,to});return true;
   }
@@ -80,8 +80,18 @@ export async function developerAction(act,s,h){
  }
  if(cmd==='dev-punch-edit'){
   const st=s.dataState.devAttendance,x=st?.rows.find(x=>x.id===id);if(!x||st.oid!==oid)throw Error('Open attendance records first');
-  const date=U.dateOf(x.punch_at);const t=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(x.punch_at));
-  modal('Correct attendance punch',form('<div class="notice">Original: '+E(fmt(x.punch_at)+' · '+title(x.direction)+' · '+title(x.source))+'. A secured before/after audit record is retained.</div>'+field('Date','date','date',date,'required max="'+today()+'"')+field('Time (IST)','time','time',t,'required')+select('Direction','direction',['in','out'],x.direction)+reason(),'Save correction'),v=>attendanceRpc(api,oid,'edit',{member_id:st.member,punch_id:id,version:x.version,punch_at:U.isodate(v.date,v.time),direction:v.direction,reason:v.reason}));return true;
+  const date=U.dateOf(x.punch_at);const t=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(x.punch_at));
+  modal('Correct attendance punch',form('<div class="notice">Original: '+E(date+' '+t+' IST · '+title(x.direction)+' · '+title(x.source))+'. A secured before/after audit record is retained. Direction-only correction never changes the original seconds.</div>'+select('Correction mode','edit_mode',[['direction_only','Direction only (keep exact date and time)'],['date_time','Change actual date/time and direction']],'direction_only','id="punch-edit-mode"')+select('Direction','direction',['in','out'],x.direction)+'<div id="punch-time-edit" hidden>'+field('Actual date','date','date',date,'required disabled max="'+today()+'"')+field('Actual time (IST, including seconds)','time','time',t,'required disabled step="1"')+'</div>'+reason(),'Save correction'),v=>{
+   const mode=v.edit_mode||'direction_only',payload={member_id:st.member,punch_id:id,version:x.version,direction:v.direction,reason:v.reason,edit_mode:mode};
+   if(mode==='date_time'){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(v.date||'')||!/^([01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/.test(v.time||''))throw Error('Choose the actual date and time');
+    payload.punch_at=v.date+'T'+v.time+(v.time.length===5?':00':'')+'+05:30';
+   }else if(mode!=='direction_only')throw Error('Invalid correction mode');
+   return attendanceRpc(api,oid,'edit',payload);
+  });
+  const mode=U.$('#punch-edit-mode'), fields=U.$('#punch-time-edit');
+  if(mode?.addEventListener&&fields?.querySelectorAll)mode.addEventListener('change',()=>{const edit=mode.value==='date_time';fields.hidden=!edit;for(const f of fields.querySelectorAll('input'))f.disabled=!edit;});
+  return true;
  }
  if(cmd==='dev-audit'||cmd==='dev-staff-audit'){
   const dest=cmd==='dev-audit'?id:oid;if(!dest)throw Error('Open company first');
