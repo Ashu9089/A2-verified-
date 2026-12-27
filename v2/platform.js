@@ -72,6 +72,7 @@ export function platformCatalog(o){
   staff('attendance'),staff('missing'),staff('roster'),
   c('Company approval review','Review requests; audited override for eligible leave and OT.','control-requests:'+id),
   c('Leave Policy & Balance Center','Tenure credits, verified CO, staff balances and delegated manager access.','leave-center-policy:'+id),
+  c('Shift Swap permissions & limits','Developer permission, monthly staff cap and advance date limit.','swap-center-policy:'+id),
   c('Biometric device mapping','Map active devices to a company and branch.','bio-map'),
   c('Biometric sync diagnostics','Active devices, last sync and unmatched machine punches.','platform-health:'+id+':biometric'),
   policy('edit_days'),policy('owner_edit_window'),policy('ot_min'),policy('ot_max_dates'),policy('ot_reporting'),policy('handover_required'),policy('half_day')

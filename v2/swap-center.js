@@ -1,0 +1,96 @@
+import * as U from './ui.js';
+const {E,btn,field,select,textarea,check,form,table,pill,today,fmt,time}=U;
+const rpc=(h,oid,dev,p_action,p_data={})=>h.api.rpc('shift_swap',{p_org:oid,p_action,p_data:{...p_data,developer:!!dev}});
+const reason=()=>textarea('Reason','reason','','required minlength="3" maxlength="1000"');
+export function swapCanApply(data){
+ const p=data?.swap_policy;return Boolean(data?.me?.role!=='owner'&&data?.org?.features?.includes('roster')&&!data?.me?.developer_blocked_features?.includes('roster')&&p?.developer_enabled&&p?.owner_enabled&&Number(p.limit)>0);
+}
+export function swapDateAvailable(data,d){
+ return swapCanApply(data)&&d?.roster?.published&&!d.roster.is_weekly_off&&d.date>=today()&&d.date<=swapDateMax(data.swap_policy.advance_days)&&Date.parse(d.roster.start_at)>Date.now();
+}
+export function swapDateMax(days,base=today()){
+ const t=new Date(base+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+Math.min(366,Math.max(0,Number(days)||0)));return t.toISOString().slice(0,10);
+}
+const dutyLine=r=>r?E(r.shift_name)+' · '+E(fmt(r.start_at))+' to '+E(fmt(r.end_at)):'—';
+function dutyHtml(r){
+ if(!r)return '<p class="muted">No published duty.</p>';
+ return '<strong>'+E(r.shift_name)+'</strong><br>'+E(fmt(r.start_at))+' to '+E(fmt(r.end_at))+
+ (Array.isArray(r.shift_blocks)?r.shift_blocks.map(b=>'<div class="muted small">'+E(b.name||b.type)+' · '+E(time(b.start_at))+'–'+E(time(b.end_at))+' · '+E(b.place||'')+'</div>').join(''):'');
+}
+export function swapRequestPreviewHtml(r){
+ const d=r?.details;if(!d?.own_roster||!d?.partner_roster)return '';
+ return '<div class="notice"><strong>Requested exchange · '+E(r.start_date)+'</strong><br>Requester: '+dutyLine(d.own_roster)+' → '+dutyLine(d.partner_roster)+'<br>Partner receives: '+dutyLine(d.own_roster)+(d.cutoff?'<br>Submit & final approval before '+E(fmt(d.cutoff)):'')+'</div>';
+}
+export function swapPolicyNote(policy){
+ if(!policy?.developer_enabled||!policy?.owner_enabled)return '<div class="notice warning">Shift Swap requires both Developer and Owner permission. Existing requests can still be cancelled/rejected.</div>';
+ return '<div class="notice">Single duty date only. Monthly limit: '+E(policy.limit)+' per employee (pending and approved). Advance booking: '+E(policy.advance_days)+' days. Final approval before either shift starts.</div>';
+}
+async function showSearch(s,h,st,q='',after=''){
+ const r=await rpc(h,st.oid,false,'search',{date:st.date,q,after});
+ st.q=q;st.after=after;st.next=r.next;st.rows=r.rows;st.own=r.own;st.policy=r.policy;
+ h.modal('Swap duty · '+st.date,form('<div class="notice"><strong>Your published roster</strong><br>'+dutyHtml(r.own)+'<br>Month usage: '+E(r.policy.used)+' / '+E(r.policy.limit)+' swaps</div>'+
+ field('Search employee ID or name','q','search',q,'maxlength="100" placeholder="Employee ID or name"')+
+ table(['Colleague','Same-date duty','Select'],r.rows.map(x=>[E(x.employee_code+' · '+x.name)+(x.department?'<br><small>'+E(x.department)+'</small>':''),dutyHtml(x.duty),btn('Select swap partner','swap-center-select:'+x.id,'primary')]),'No eligible colleagues on this page. Search another name or date.')+
+ '<div class="row">'+(after?btn('First page','swap-center-first'):'')+(r.next?btn('Next 50','swap-center-next'):'')+(!st.fixed?btn('Change date','swap-center-date'):'')+'</div>','Search colleagues'),async v=>{await showSearch(s,h,st,v.q,'');return false;});
+}
+function chooseDate(s,h,st){
+ const min=today(),max=swapDateMax(st.policy.advance_days);
+ h.modal('Request Shift Swap',form(swapPolicyNote(st.policy)+field('Duty date (single date)','date','date',st.date||min,'required min="'+min+'" max="'+max+'"')+'<p class="muted">Choose a published future duty before its start time. Only eligible same-branch colleagues are shown.</p>','Find colleagues'),async v=>{
+  if(v.date<min||v.date>max)throw Error('Date outside allowed swap window');st.date=v.date;await showSearch(s,h,st);return false;
+ });
+}
+export async function openShiftSwap(s,h,date){
+ if(!swapCanApply(s.data))throw Error('Shift Swap requires Developer and Owner permission');
+ const p=await rpc(h,s.org,false,'status',date?{date}:{});
+ if(!p.developer_enabled||!p.owner_enabled||Number(p.limit)<=0)throw Error('Shift Swap is disabled for your account');
+ const st=s.dataState.swapCenter={oid:s.org,dev:false,mode:'request',policy:p,date:date||today(),fixed:!!date};
+ if(date){if(date<today()||date>swapDateMax(p.advance_days))throw Error('Date outside allowed swap window');await showSearch(s,h,st);}else chooseDate(s,h,st);
+}
+async function showPreview(s,h,st,id){
+ const peer=st.rows.find(x=>x.id===id);if(!peer)throw Error('Select a colleague from the current search');
+ const pair=await rpc(h,st.oid,false,'preview',{date:st.date,partner_id:id});
+ h.modal('Confirm shift exchange · '+st.date,form('<div class="notice"><strong>Final approval must happen before '+E(fmt(pair.cutoff))+'</strong><br>Both published roster entries (including timing and duty place) will exchange only after final approval.</div>'+
+ table(['Staff','Current duty','After approval'],[[E(s.data.me.name),dutyHtml(pair.own),dutyHtml(pair.partner)],[E(peer.employee_code+' · '+peer.name),dutyHtml(pair.partner),dutyHtml(pair.own)]])+
+ textarea('Reason for swap','reason','','required minlength="3" maxlength="1500"')+
+ '<p class="muted">Your colleague receives the request; the existing reporting manager / Owner approval flow applies. A pending request reserves one monthly swap for both staff. Cancelled/rejected requests release it.</p>'+btn('← Search colleagues','swap-center-back'),'Submit swap request'),async v=>{
+  await h.api.action('request_create',st.oid,{kind:'swap',start_date:st.date,end_date:st.date,partner_id:id,reason:v.reason,own_version:pair.own.version,partner_version:pair.partner.version});
+  delete s.dataState.swapCenter;return true;
+ });
+}
+async function showPolicy(s,h,oid,dev){
+ const p=await rpc(h,oid,dev,'policy');const st=s.dataState.swapCenter={oid,dev,mode:'policy',policy:p};
+ h.modal('Shift Swap permissions & limits',form('<div class="notice"><strong>Developer:</strong> '+E(p.developer_enabled?'ON':'OFF')+' · <strong>Owner:</strong> '+E(p.owner_enabled?'ON':'OFF')+'<br>Both must be ON. Turning either OFF stops new requests and approval; rejected/cancelled requests can still be closed.</div>'+
+ check(dev?'Developer allows Shift Swap':'Owner allows Shift Swap','enabled',dev?!!p.developer_enabled:!!p.owner_enabled)+
+ field(dev?'Maximum monthly swaps per staff':'Default monthly swaps per staff','monthly_limit','number',dev?p.developer_monthly_max:Math.min(p.owner_monthly_limit,p.developer_monthly_max),'required min="0" max="'+(dev?31:p.developer_monthly_max)+'" step="1"')+
+ field(dev?'Maximum allowed days ahead':'How many days ahead can staff swap?','advance_days','number',dev?p.developer_advance_max:Math.min(p.owner_advance_days,p.developer_advance_max),'required min="0" max="'+(dev?366:p.developer_advance_max)+'" step="1"')+
+ '<p class="muted">0 monthly swaps = disabled; 0 days ahead = same day only, before duty start. Monthly cap counts both requesting and receiving staff. No swap is possible once either scheduled duty starts or has punches.</p>'+
+ '<div class="row">'+btn('Individual staff limits','swap-center-staff:'+oid,'primary')+'</div>'+reason(),'Save swap settings'),async v=>{
+  await rpc(h,oid,dev,'policy_save',{...v,expected_updated_at:p.updated_at||null});await showPolicy(s,h,oid,dev);U.toast('Shift Swap policy saved');return false;
+ });
+}
+async function showStaff(s,h,st,q='',after=''){
+ const r=await rpc(h,st.oid,st.dev,'staff',{q,after});st.rows=r.rows;st.q=q;st.after=after;st.next=r.next;
+ h.modal('Individual shift swap limits',form(field('Search ID or name','q','search',q,'maxlength="100"')+
+ table(['Employee','Effective monthly limit','Custom limit','Action'],r.rows.map(m=>[E(m.employee_code+' · '+m.name)+(m.department?'<br><small>'+E(m.department)+'</small>':''),E(m.effective_limit),E(m.monthly_limit??'Company default')+(m.locked?' 🔒':''),st.dev||!m.locked?btn('Edit limit','swap-center-staff-edit:'+m.id,'primary'):'Developer locked']),'No staff found.')+
+ '<div class="row">'+(after?btn('First page','swap-center-staff-first'):'')+(r.next?btn('Next 50','swap-center-staff-next'):'')+btn('← Policy','swap-center-policy:'+st.oid)+'</div>','Search staff'),async v=>{await showStaff(s,h,st,v.q,'');return false;});
+}
+export async function shiftSwapAction(act,s,h){
+ const [cmd,id,arg]=act.split(':');if(cmd==='request'&&id==='swap'){await openShiftSwap(s,h,arg);return true;}
+ if(!cmd.startsWith('swap-center-'))return false;
+ const dev=s.org===null,oid=dev?id:s.org;let st=s.dataState.swapCenter;
+ if(cmd==='swap-center-policy'){await showPolicy(s,h,oid,dev);return true;}
+ if(cmd==='swap-center-staff'){if(!st||st.oid!==oid||st.mode!=='policy'||st.dev!==dev){const p=await rpc(h,oid,dev,'policy');st=s.dataState.swapCenter={oid,dev,mode:'policy',policy:p};}await showStaff(s,h,st);return true;}
+ if(!st||st.dev!==dev||(!dev&&st.oid!==s.org))throw Error('Open Shift Swap first');
+ if(cmd==='swap-center-date'){st.fixed=false;chooseDate(s,h,st);return true;}
+ if(cmd==='swap-center-next'||cmd==='swap-center-first'||cmd==='swap-center-back'){await showSearch(s,h,st,st.q||'',cmd==='swap-center-next'?st.next:cmd==='swap-center-back'?st.after:'');return true;}
+ if(cmd==='swap-center-select'){await showPreview(s,h,st,id);return true;}
+ if(cmd==='swap-center-staff-next'||cmd==='swap-center-staff-first'){await showStaff(s,h,st,st.q||'',cmd==='swap-center-staff-next'?st.next:'');return true;}
+ if(cmd==='swap-center-staff-edit'){
+  const m=st.rows.find(x=>x.id===id);if(!m||(!dev&&m.locked))throw Error('Staff limit unavailable');
+  h.modal('Shift swap limit · '+m.name,form('<div class="notice">Leave blank to inherit the company monthly limit. Zero blocks this staff from both requesting and receiving swaps.</div>'+
+   field('Individual monthly limit','monthly_limit','number',m.monthly_limit??'','min="0" max="'+st.policy.developer_monthly_max+'" step="1"')+(dev?check('Lock individual limit from Owner edits','locked',!!m.locked):'')+reason(),'Save individual limit'),async v=>{
+    await rpc(h,st.oid,dev,'staff_save',{...v,member_id:id});await showStaff(s,h,st,st.q||'',st.after||'');return false;
+   });return true;
+ }
+ throw Error('Unknown Shift Swap action');
+}

@@ -1,6 +1,6 @@
 -- Run inside BEGIN/ROLLBACK. No messages reach SMTP.
 do $test$
-declare uid uuid;email1 text;owneruid uuid;email2 text;orgid uuid:=gen_random_uuid();ownerid uuid:=gen_random_uuid();mid uuid:=gen_random_uuid();unverified uuid:=gen_random_uuid();rid uuid;notice uuid;job uuid;lease uuid;d date:=(now() at time zone 'Asia/Kolkata')::date+1;res jsonb;body text;denied boolean;before_count int;
+declare uid uuid;email1 text;owneruid uuid;email2 text;orgid uuid:=gen_random_uuid();bid uuid:=gen_random_uuid();ownerid uuid:=gen_random_uuid();mid uuid:=gen_random_uuid();unverified uuid:=gen_random_uuid();rid uuid;notice uuid;job uuid;lease uuid;d date:=(now() at time zone 'Asia/Kolkata')::date+1;res jsonb;body text;denied boolean;before_count int;
 begin
  select u.id,lower(u.email) into uid,email1 from auth.users u join public.inlist_v2_developers x on lower(x.email)=lower(u.email) where x.enabled and u.email_confirmed_at is not null limit 1;
  select u.id,lower(u.email) into owneruid,email2 from auth.users u where u.email_confirmed_at is not null and u.email is not null and u.id<>uid limit 1;
@@ -35,15 +35,20 @@ begin
  perform set_config('request.jwt.claim.sub',owneruid::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',owneruid,'role','authenticated')::text,true);
  perform public.inlist_v2_action('request_decide',orgid,jsonb_build_object('id',rid,'decision','approved'));
  if not exists(select from public.inlist_v2_email_outbox q join public.inlist_v2_notifications n on n.id=q.notification_id where n.org_id=orgid and n.member_id=mid and n.title='Leave — Approved' and q.body like '%Reviewed by: QA Owner (Owner)%') then raise exception 'Approval notice missing';end if;
+ -- V37 adds explicit dual opt-in and same-branch swap validation.
+ insert into public.inlist_v2_branches(id,org_id,code,name) values(bid,orgid,'MAIN','Synthetic branch');
+ update public.inlist_v2_members set branch_id=bid where org_id=orgid;
+ insert into inlist_v2_private.swap_policy(org_id,developer_enabled,owner_enabled) values(orgid,true,true);
  -- Verify real decision call sites for overtime and shift change using synthetic source records.
  insert into public.inlist_v2_requests(org_id,member_id,kind,status,start_date,end_date,reason,details,manager_id)
  values(orgid,mid,'overtime','pending',d,d,'Synthetic overtime',jsonb_build_object('minutes',120,'days',jsonb_build_array(jsonb_build_object('date',d,'minutes',120,'shift_start',(d::timestamp+interval '20 hours') at time zone 'Asia/Kolkata','shift_end',((d+1)::timestamp+interval '8 hours') at time zone 'Asia/Kolkata'))),ownerid) returning id into rid;
  perform public.inlist_v2_action('request_decide',orgid,jsonb_build_object('id',rid,'decision','approved'));
  if not exists(select from public.inlist_v2_email_outbox q join public.inlist_v2_notifications n on n.id=q.notification_id where n.org_id=orgid and n.member_id=mid and n.title='Overtime — Approved' and q.body like '%Total overtime: 120 minutes%') then raise exception 'OT approval details missing';end if;
  insert into public.inlist_v2_rosters(org_id,member_id,work_date,start_at,end_at,shift_name,published,is_weekly_off)
- values(orgid,unverified,d,(d::timestamp+interval '10 hours') at time zone 'Asia/Kolkata',(d::timestamp+interval '19 hours') at time zone 'Asia/Kolkata','General Shift',true,false);
+ values(orgid,unverified,d+1,((d+1)::timestamp+interval '10 hours') at time zone 'Asia/Kolkata',((d+1)::timestamp+interval '19 hours') at time zone 'Asia/Kolkata','General Shift',true,false),
+ (orgid,mid,d+1,((d+1)::timestamp+interval '20 hours') at time zone 'Asia/Kolkata',((d+2)::timestamp+interval '8 hours') at time zone 'Asia/Kolkata','Night Shift',true,false);
  insert into public.inlist_v2_requests(org_id,member_id,kind,status,start_date,end_date,reason,details,manager_id)
- values(orgid,mid,'swap','pending',d,d,'Synthetic shift change',jsonb_build_object('partner_id',unverified,'partner_accepted',true),ownerid) returning id into rid;
+ values(orgid,mid,'swap','pending',d+1,d+1,'Synthetic shift change',jsonb_build_object('partner_id',unverified,'partner_accepted',true),ownerid) returning id into rid;
  perform public.inlist_v2_action('request_decide',orgid,jsonb_build_object('id',rid,'decision','approved'));
  if not exists(select from public.inlist_v2_email_outbox q join public.inlist_v2_notifications n on n.id=q.notification_id where n.org_id=orgid and n.member_id=mid and n.title='Shift change — Approved' and q.body like '%New duty:%General Shift:%10:00 AM IST%07:00 PM IST%') then raise exception 'Shift change new duty missing';end if;
  perform inlist_v2_private.notify_workflow(orgid,unverified,unverified,null,'self','Synthetic','Synthetic');
