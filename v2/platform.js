@@ -47,6 +47,7 @@ export function platformCatalog(o){
  return [
  ['Company & branches','◈',[
   c('Business identity & field locks','Edit company information and protect editable fields.','dev-company-profile:'+id),
+  c('Digital ID card branding','Company subtitle and card header colour.','idcard-branding:'+id),
   staff('owners'),
   c('Branch directory & geofences','Inspect location, radius and field locks for each branch.','platform-branches:'+id),
   c('Create a new branch','Developer can add a branch even when owner creation is locked.','platform-branch-add:'+id),
