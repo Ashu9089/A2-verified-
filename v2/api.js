@@ -15,9 +15,14 @@ async function call(path,{method='GET',body,token}={}){
 }
 export async function auth(path,body,method='POST',token){return call('/auth/v1/'+path,{method,body,token})}
 export async function signIn(email,password,keep){const s=await auth('token?grant_type=password',{email,password});saveSession(s,keep);return s;}
-export async function signUp(email,password){return auth('signup',{email,password})}
-export async function resend(email){return auth('resend',{email,type:'signup'})}
-export async function recover(email){const redirect='https://ashu9089.github.io/A2-verified-/v2/';return auth('recover?redirect_to='+encodeURIComponent(redirect),{email})}
+// Exact trusted application addresses; never derive a recovery target from an arbitrary host.
+export function authRedirect(origin=globalThis.location?.origin){
+ return origin==='https://app.in-list.in'?'https://app.in-list.in/':'https://ashu9089.github.io/A2-verified-/v2/';
+}
+function emailAuthPath(path){return path+'?redirect_to='+encodeURIComponent(authRedirect());}
+export async function signUp(email,password){return auth(emailAuthPath('signup'),{email,password})}
+export async function resend(email){return auth(emailAuthPath('resend'),{email,type:'signup'})}
+export async function recover(email){return auth(emailAuthPath('recover'),{email})}
 export async function verify(email,token,type){const s=await auth('verify',{email,token,type});if(s.access_token)saveSession(s);return s;}
 let refreshing=null;
 export async function refresh(){
