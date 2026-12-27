@@ -6,11 +6,17 @@ export function swapCanApply(data){
  const p=data?.swap_policy;return Boolean(data?.me?.role!=='owner'&&data?.org?.features?.includes('roster')&&!data?.me?.developer_blocked_features?.includes('roster')&&p?.developer_enabled&&p?.owner_enabled&&Number(p.limit)>0);
 }
 export function swapDateAvailable(data,d){
- return swapCanApply(data)&&d?.roster?.published&&!d.roster.is_weekly_off&&d.date>=today()&&d.date<=swapDateMax(data.swap_policy.advance_days)&&Date.parse(d.roster.start_at)>Date.now();
+ return swapCanApply(data)&&d?.roster?.published&&!d.roster.is_weekly_off&&d.date>=swapAllowedDates(data.swap_policy).min&&d.date<=swapAllowedDates(data.swap_policy).max&&Date.parse(d.roster.start_at)>Date.now();
 }
 export function swapDateMax(days,base=today()){
  const t=new Date(base+'T12:00:00Z');t.setUTCDate(t.getUTCDate()+Math.min(366,Math.max(0,Number(days)||0)));return t.toISOString().slice(0,10);
 }
+export function swapAllowedDates(policy,base=today()){
+ const min=policy?.date_from&&policy.date_from>base?policy.date_from:base;
+ const relative=swapDateMax(policy?.advance_days,base),max=policy?.date_through&&policy.date_through<relative?policy.date_through:relative;
+ return {min,max};
+}
+const windowText=p=>p?.date_from||p?.date_through?'Fixed window: '+E(p.date_from||'Open start')+' to '+E(p.date_through||'Open end')+'.':'No fixed date range.';
 const dutyLine=r=>r?E(r.shift_name)+' · '+E(fmt(r.start_at))+' to '+E(fmt(r.end_at)):'—';
 function dutyHtml(r){
  if(!r)return '<p class="muted">No published duty.</p>';
@@ -40,7 +46,7 @@ export function swapRequestPreviewHtml(r){
 }
 export function swapPolicyNote(policy){
  if(!policy?.developer_enabled||!policy?.owner_enabled)return '<div class="notice warning">Shift Swap requires both Developer and Owner permission. Existing requests can still be cancelled/rejected.</div>';
- return '<div class="notice">Single duty date only. Monthly limit: '+E(policy.limit)+' per employee (pending and approved). Advance booking: '+E(policy.advance_days)+' days. Final approval before either shift starts.<br>Same job designation, same branch, different shift type.<br>Approval: '+E(swapApprovalTitle(policy.approval_mode))+'</div>';
+ return '<div class="notice">Single duty date only. Monthly limit: '+E(policy.limit)+' per employee (pending and approved). Advance booking: '+E(policy.advance_days)+' days (Developer controlled). '+windowText(policy)+' Final approval before either shift starts.<br>Same job designation, same branch, different shift type.<br>Approval: '+E(swapApprovalTitle(policy.approval_mode))+'</div>';
 }
 async function showSearch(s,h,st,q='',after=''){
  const r=await rpc(h,st.oid,false,'search',{date:st.date,q,after});
@@ -51,8 +57,8 @@ async function showSearch(s,h,st,q='',after=''){
  '<div class="row">'+(after?btn('First page','swap-center-first'):'')+(r.next?btn('Next 50','swap-center-next'):'')+(!st.fixed?btn('Change date','swap-center-date'):'')+'</div>','Search colleagues'),async v=>{await showSearch(s,h,st,v.q,'');return false;});
 }
 function chooseDate(s,h,st){
- const min=today(),max=swapDateMax(st.policy.advance_days);
- h.modal('Request Shift Swap',form(swapPolicyNote(st.policy)+field('Duty date (single date)','date','date',st.date||min,'required min="'+min+'" max="'+max+'"')+'<p class="muted">Choose a published future duty before its start time. Only eligible colleagues of the same job designation and branch on a different shift are shown.</p>','Find colleagues'),async v=>{
+ const {min,max}=swapAllowedDates(st.policy);if(max<min)throw Error('No swap dates are currently allowed by Developer');
+ h.modal('Request Shift Swap',form(swapPolicyNote(st.policy)+field('Duty date (single date)','date','date',(st.date>=min&&st.date<=max?st.date:min),'required min="'+min+'" max="'+max+'"')+'<p class="muted">Choose a published future duty before its start time. Only eligible colleagues of the same job designation and branch on a different shift are shown.</p>','Find colleagues'),async v=>{
   if(v.date<min||v.date>max)throw Error('Date outside allowed swap window');st.date=v.date;await showSearch(s,h,st);return false;
  });
 }
@@ -61,7 +67,7 @@ export async function openShiftSwap(s,h,date){
  const p=await rpc(h,s.org,false,'status',date?{date}:{});
  if(!p.developer_enabled||!p.owner_enabled||Number(p.limit)<=0)throw Error('Shift Swap is disabled for your account');
  const st=s.dataState.swapCenter={oid:s.org,dev:false,mode:'request',policy:p,date:date||today(),fixed:!!date};
- if(date){if(date<today()||date>swapDateMax(p.advance_days))throw Error('Date outside allowed swap window');await showSearch(s,h,st);}else chooseDate(s,h,st);
+ if(date){const {min,max}=swapAllowedDates(p);if(date<min||date>max)throw Error('Date outside Developer allowed swap window');await showSearch(s,h,st);}else chooseDate(s,h,st);
 }
 async function showPreview(s,h,st,id){
  const peer=st.rows.find(x=>x.id===id);if(!peer)throw Error('Select a colleague from the current search');
@@ -79,7 +85,7 @@ async function showPolicy(s,h,oid,dev){
  h.modal('Shift Swap permissions & limits',form('<div class="notice"><strong>Developer:</strong> '+E(p.developer_enabled?'ON':'OFF')+' · <strong>Owner:</strong> '+E(p.owner_enabled?'ON':'OFF')+'<br>Both must be ON. Turning either OFF stops new requests and approval; rejected/cancelled requests can still be closed.</div>'+
  check(dev?'Developer allows Shift Swap':'Owner allows Shift Swap','enabled',dev?!!p.developer_enabled:!!p.owner_enabled)+
  field(dev?'Maximum monthly swaps per staff':'Default monthly swaps per staff','monthly_limit','number',dev?p.developer_monthly_max:Math.min(p.owner_monthly_limit,p.developer_monthly_max),'required min="0" max="'+(dev?31:p.developer_monthly_max)+'" step="1"')+
- field(dev?'Maximum allowed days ahead':'How many days ahead can staff swap?','advance_days','number',dev?p.developer_advance_max:Math.min(p.owner_advance_days,p.developer_advance_max),'required min="0" max="'+(dev?366:p.developer_advance_max)+'" step="1"')+
+ (dev?field('Allowed days ahead (Developer only)','advance_days','number',p.developer_advance_max,'required min="0" max="366" step="1"')+field('Allowed From date (optional)','date_from','date',p.date_from||'')+field('Allowed Through date (optional)','date_through','date',p.date_through||'')+'<p class="muted small">Both the days-ahead limit and any fixed From/Through dates must allow the chosen day.</p>':'<div class="notice">🔒 Developer-controlled date window: '+E(p.advance_days)+' days ahead. '+windowText(p)+' Owner cannot edit this.</div>')+
  '<h3>Approval chain</h3><div class="notice">Current: '+E(swapApprovalTitle(p.approval_mode))+'<br>Colleague acceptance is always required first.</div>'+
  (dev?check('Allow colleague → direct Owner (skip reporting manager)','allow_skip_manager',!!p.developer_allow_skip_manager)+check('Allow colleague acceptance as final approval (automatic roster swap)','allow_peer_final',!!p.developer_allow_peer_final)+'<p class="muted small">Owner chooses the allowed route in company settings.</p>':
  select('Company approval route','approval_mode',[['manager_owner',swapApprovalTitle('manager_owner')],...(p.developer_allow_skip_manager||p.developer_allow_peer_final?[['owner_only',swapApprovalTitle('owner_only')]]:[]),...(p.developer_allow_peer_final?[['peer_only',swapApprovalTitle('peer_only')]]:[])],p.approval_mode||'manager_owner','required'))+

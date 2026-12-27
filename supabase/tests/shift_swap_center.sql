@@ -25,7 +25,7 @@ begin
  perform set_config('request.jwt.claim.sub',ouid::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',ouid,'role','authenticated')::text,true);
  denied=false;begin perform public.inlist_v2_shift_swap(orgid,'policy_save',jsonb_build_object('enabled',true,'monthly_limit',2,'advance_days',3,'reason','QA owner'));exception when others then denied=true;end;if not denied then raise exception 'Owner bypassed Developer';end if;
  perform set_config('request.jwt.claim.sub',uid::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',uid,'role','authenticated')::text,true);
- perform public.inlist_v2_shift_swap(orgid,'policy_save',jsonb_build_object('developer',true,'enabled',true,'monthly_limit',3,'advance_days',4,'reason','QA developer'));
+ perform public.inlist_v2_shift_swap(orgid,'policy_save',jsonb_build_object('developer',true,'enabled',true,'monthly_limit',3,'advance_days',3,'reason','QA developer'));
  perform set_config('request.jwt.claim.sub',ouid::text,true);perform set_config('request.jwt.claims',jsonb_build_object('sub',ouid,'role','authenticated')::text,true);
  denied=false;begin perform public.inlist_v2_shift_swap(orgid,'policy_save',jsonb_build_object('enabled',true,'monthly_limit',4,'advance_days',3,'reason','QA excess'));exception when others then denied=true;end;if not denied then raise exception 'Owner could exceed cap';end if;
  perform public.inlist_v2_shift_swap(orgid,'policy_save',jsonb_build_object('enabled',true,'monthly_limit',2,'advance_days',3,'reason','QA owner'));
