@@ -36,11 +36,12 @@ Deno.serve(async(req:Request)=>{
  if(!/^[^\s<>\r\n@]+@smtp-brevo\.com$/i.test(user))return json({error:"Brevo SMTP login invalid"},503);
  const smtp=new Smtp();let sent=0,failed=0,claimed=0;
  try{
-  await smtp.open(user,password);
+  // An idle cron run must not authenticate to Brevo or consume a connection.
+  let opened=false;
   for(let i=0;i<5;i++){
    const jobs=await rpc("inlist_v2_mail_claim",{p_limit:1});if(!jobs.length)break;
    const job=jobs[0];claimed++;
-   try{await smtp.mail(sender,job,async()=>await rpc("inlist_v2_mail_allowed",{p_id:job.id,p_lease:job.lease_id})===true)}
+   try{if(!opened){await smtp.open(user,password);opened=true;}await smtp.mail(sender,job,async()=>await rpc("inlist_v2_mail_allowed",{p_id:job.id,p_lease:job.lease_id})===true)}
    catch(e){if(e instanceof WorkflowPermissionDenied){await rpc("inlist_v2_mail_finish",{p_id:job.id,p_lease:job.lease_id,p_status:"failed",p_error:"Not sent: developer workflow email disabled or recipient inactive"});failed++;break;}const retry=!smtp.uncertain&&(e instanceof SmtpError?e.code>=400&&e.code<500:true);await rpc("inlist_v2_mail_finish",{p_id:job.id,p_lease:job.lease_id,p_status:retry?"pending":"failed",p_error:smtp.uncertain?"Delivery outcome unknown; verify mailbox":e instanceof SmtpError?"SMTP "+e.code:"SMTP connection failed"});failed++;break;}
    if(await rpc("inlist_v2_mail_finish",{p_id:job.id,p_lease:job.lease_id,p_status:"sent"})!==true)throw new Error("Queue confirmation failed");
    sent++;
