@@ -22,8 +22,8 @@ export function letterBlocks(letter){
  meta('c. Detailed salary structure, applicable allowances and deductions shall be provided separately wherever applicable.');
  meta('d. Salary shall be paid in accordance with the prevailing payroll policy and applicable statutory provisions.');
  for(const line of String(d.terms||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean))meta(line,/^\d+\.\s+[A-Z][A-Z\s&,/-]+$/.test(line)?'heading':'body');
- meta('17. ACCEPTANCE OF APPOINTMENT','heading');
- meta('You are requested to acknowledge and accept this appointment letter through your own verified IN-LIST account and draw your signature as confirmation of receipt and acceptance.');
+ meta(receiptOnly(letter)?'17. ACKNOWLEDGMENT OF RECEIPT':'17. ACCEPTANCE OF APPOINTMENT','heading');
+ meta(receiptOnly(letter)?'You are requested to acknowledge delivery of this exact letter through your verified IN-LIST account. The drawn signature records receipt only, not agreement to unread terms.':'You are requested to acknowledge and accept this appointment letter through your own verified IN-LIST account and draw your signature as confirmation of receipt and acceptance.');
  meta('We welcome you to '+d.company+' and wish you a successful association with the organization.');
  meta('For '+d.company,'bold');
  meta('Authorized Signatory: '+d.signatory_name+' | '+d.signatory_role,'bold');
@@ -37,16 +37,20 @@ export function signatureSvg(signature){
  return '<svg class="appointment-signature" viewBox="0 0 1000 400" role="img" aria-label="Employee drawn receipt signature"><rect width="1000" height="400" fill="#fff"/>'+safeSignature(signature).map(st=>'<polyline points="'+st.map(p=>p.join(',')).join(' ')+'" fill="none" stroke="#14223f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>').join('')+'</svg>';
 }
 export const acceptanceStatement='I have read, understood and accepted the terms and conditions of this appointment letter. I acknowledge receipt of this exact issued version and agree to comply with the applicable organization policies and lawful instructions.';
+export const receiptStatement='I acknowledge delivery of this exact issued appointment letter and confirm this is my own drawn signature. This acknowledges receipt only; it does not express acceptance of unread terms.';
+export const receiptOnly=letter=>letter.receipt_kind==='receipt_only'||letter.state!=='accepted';
+const receiptHeading=letter=>receiptOnly(letter)?'EMPLOYEE ACKNOWLEDGMENT OF RECEIPT':'EMPLOYEE ACCEPTANCE';
+const receiptText=letter=>receiptOnly(letter)?receiptStatement:(letter.payload?.acceptance_text||acceptanceStatement);
 export function receiptLines(letter){
  const d=letter.payload||{},accepted=letter.state==='accepted';
  return [
  ['Employee name',d.employee_name],['Employee ID',d.employee_code],['Department',d.department||'—'],['Designation',d.position],['Place of posting',d.posting],['Date of joining',dateName(d.effective_date)],['Reporting manager',d.reporting_manager||'—'],['Documents verified by',d.documents_verified_by||'—'],['HR representative',d.hr_representative||'—'],
- ['Acknowledgment status',accepted?'Received and accepted':'Awaiting employee acknowledgment'],['Accepted on',accepted?stamp(letter.accepted_at):'—'],['Letter reference',letter.reference],['Issued version',String(letter.version||1)],['Issued letter SHA-256',letter.letter_hash||'Not issued'],['Receipt SHA-256',letter.receipt_hash||'Not accepted']
+ ['Acknowledgment status',accepted?(receiptOnly(letter)?'Received (delivery acknowledged)':'Received and accepted'):'Awaiting employee acknowledgment'],[receiptOnly(letter)?'Received on':'Accepted on',accepted?stamp(letter.accepted_at):'—'],['Letter reference',letter.reference],['Issued version',String(letter.version||1)],['Issued letter SHA-256',letter.letter_hash||'Not issued'],['Receipt SHA-256',letter.receipt_hash||'Not accepted']
  ];
 }
 export function letterHtml(letter){
  const d=letter.payload||{},body=letterBlocks(letter).map(x=>'<p class="appt-'+E(x.kind)+'">'+E(x.text)+'</p>').join('');
- return '<article class="appointment-paper">'+(letter.state==='draft'?'<div class="notice warning">DRAFT — not issued to employee</div>':letter.state==='revoked'?'<div class="notice warning">REVOKED — not an active appointment</div>':'')+body+'<section class="appointment-receipt"><h3>EMPLOYEE ACCEPTANCE</h3><p>'+E(d.acceptance_text||acceptanceStatement)+'</p>'+(letter.state==='accepted'?signatureSvg(letter.signature):'<p class="muted">Employee signature: pending</p>')+'<h3>HR DEPARTMENT – OFFICE RECORD</h3>'+U.table(['Field','Details'],receiptLines(letter).map(([k,v])=>[E(k),E(v)]))+'<p class="muted small">Drawn in-app signature and verified-account timestamp acknowledge receipt of this specific letter. This is not a certificate-backed digital signature.</p></section></article>';
+ return '<article class="appointment-paper">'+(letter.state==='draft'?'<div class="notice warning">DRAFT — not issued to employee</div>':letter.state==='revoked'?'<div class="notice warning">REVOKED — not an active appointment</div>':'')+body+'<section class="appointment-receipt"><h3>'+E(receiptHeading(letter))+'</h3><p>'+E(receiptText(letter))+'</p>'+(letter.state==='accepted'?signatureSvg(letter.signature):'<p class="muted">Employee signature: pending</p>')+'<h3>HR DEPARTMENT – OFFICE RECORD</h3>'+U.table(['Field','Details'],receiptLines(letter).map(([k,v])=>[E(k),E(v)]))+'<p class="muted small">Drawn in-app signature and verified-account timestamp acknowledge receipt of this specific letter. This is not a certificate-backed digital signature.</p></section></article>';
 }
 // Portrait A4 raster PDF, no external font network requests. Exact snapshot and receipt are rendered on the device.
 export async function makeAppointmentPdf(letter,canvasFactory=()=>document.createElement('canvas')){
@@ -70,7 +74,7 @@ export async function makeAppointmentPdf(letter,canvasFactory=()=>document.creat
  for(const b of letterBlocks(letter))await paragraph(b.text,b.kind);
  // Dedicated receipt page, preserving the signatory and employee acceptance blocks.
  await finish();pageStart();
- await paragraph('EMPLOYEE ACCEPTANCE','title');await paragraph(letter.payload?.acceptance_text||acceptanceStatement);
+ await paragraph(receiptHeading(letter),'title');await paragraph(receiptText(letter));
  await ensure(220);ctx.strokeStyle='#bbb';ctx.strokeRect(M,y,520,190);ctx.font='21px '+serif;ctx.fillStyle='#555';
  if(letter.state==='accepted'){
   ctx.save();ctx.strokeStyle='#14223f';ctx.lineWidth=3.2;ctx.lineCap='round';ctx.lineJoin='round';

@@ -4,12 +4,12 @@ import {letterHtml,letterBlocks,signatureSvg,acceptanceStatement} from '../appoi
 import {HOSPITAL_TERMS} from '../appointment-terms.js';
 import {navFor,renderScreen} from '../modules.js';
 const payload={employee_code:'QA001',employee_name:'QA <Staff>',company:'QA Hospital',position:'Nurse',department:'General Ward',posting:'Main Ward',letter_date:'2026-12-26',effective_date:'2027-01-01',monthly_gross:16000,terms:HOSPITAL_TERMS,signatory_name:'QA Owner',signatory_role:'Owner',acceptance_text:acceptanceStatement};
-const l={id:'letter',member_id:'emp',reference:'QA/APP/1',state:'draft',version:1,payload,letter_hash:null};
+const l={id:'letter',member_id:'emp',reference:'QA/APP/1',state:'draft',version:1,payload,letter_hash:null,view_enabled:false};
 const s={org:'org',page:'appointments',dataState:{},data:{me:{id:'owner',role:'owner'},org:{name:'QA Hospital',features:['appointment','payroll'],appointment_center_enabled:false}}};
 assert(canAppointment(s.data));assert(navFor(s.data,false).some(x=>x[0]==='appointments'));
 assert.equal(canAppointment({...s.data,org:{features:['documents']}}),false);
 assert.match(letterHtml(l),/APPOINTMENT LETTER/);assert.match(letterHtml(l),/QA &lt;Staff&gt;/);
-assert.match(letterHtml(l),/EMPLOYEE ACCEPTANCE/);assert.match(letterBlocks(l).map(b=>b.text).join('\n'),/17. ACCEPTANCE/);
+assert.match(letterHtml(l),/EMPLOYEE ACKNOWLEDGMENT OF RECEIPT/);assert.match(letterBlocks(l).map(b=>b.text).join('\n'),/17. ACKNOWLEDGMENT/);
 assert.doesNotMatch(signatureSvg([[['<x>',4],[10,20]]]),/<x>/);
 let modal,apiCalls=[],out={innerHTML:''},events={};
 const canvas={getContext:()=>({clearRect(){},beginPath(){},moveTo(){},lineTo(){},stroke(){}}),addEventListener:(k,cb)=>events[k]=cb,getBoundingClientRect:()=>({left:0,top:0,width:500,height:200}),setPointerCapture(){}};
@@ -22,8 +22,11 @@ const api={rpc:async(n,p)=>{assert.equal(n,'appointment_center');apiCalls.push(p
  case 'staff_detail':return staff;
  case 'draft_save':return {id:l.id,version:1};
  case 'get':return {...l};
- case 'issue':l.state='issued';l.letter_hash='hash';return {ok:true};
- case 'accept':l.state='accepted';l.signature=p.p_data.signature;l.accepted_at='2026-12-26T10:30:00Z';l.receipt_hash='receipt';return {ok:true};
+ case 'issue':l.state='issued';l.letter_hash='hash';l.view_enabled=!!p.p_data.enable_staff;return {ok:true};
+ case 'letter_permission':l.state='issued';l.letter_hash='hash';l.view_enabled=p.p_data.enabled;return {ok:true};
+ case 'bulk_preview':return {drafts:2,unsigned_hidden:1,unsigned_visible:0,received_locked:1,cutoff:'2026-12-28T00:00:00Z'};
+ case 'bulk_permission':return {changed:2,remaining:0};
+ case 'accept':l.state='accepted';l.receipt_kind='receipt_only';l.signature=p.p_data.signature;l.accepted_at='2026-12-26T10:30:00Z';l.receipt_hash='receipt';return {ok:true};
  case 'permission':return {ok:true};
  case 'settings':s.data.org.appointment_center_enabled=p.p_data.enabled;return {ok:true};
  default:throw Error('Unexpected '+p.p_action);
@@ -41,7 +44,7 @@ await appointmentAction('appt-issue:letter',s,h);assert.match(modal.html,/Enable
 assert.equal(l.state,'issued');assert.equal(apiCalls.find(x=>x.p_action==='issue').p_data.version,1);
 s.data.me={id:'emp',role:'employee',appointment_access:false};assert(!canAppointment(s.data));assert(!navFor(s.data,false).some(x=>x[0]==='appointments'));
 s.data.me.appointment_access=true;assert(canAppointment(s.data));
-await appointmentAction('appt-view:letter',s,h);assert.match(modal.html,/Read &amp; acknowledge with signature/);assert.doesNotMatch(modal.html,/Download signed PDF/);
+await appointmentAction('appt-view:letter',s,h);assert.match(modal.html,/Sign receipt &amp; open letter/);assert.match(modal.html,/not acceptance of terms/);assert.doesNotMatch(modal.html,/Download signed PDF|Monthly gross remuneration/);
 await appointmentAction('appt-sign:letter',s,h);
 assert.match(modal.html,/appt-sign-pad/);assert.match(modal.html,/certificate-backed eSign/);
 await assert.rejects(()=>modal.cb({confirmed:true}),/Draw and confirm/);
@@ -54,4 +57,10 @@ globalThis.setTimeout=()=>1;globalThis.clearTimeout=()=>{};
 await modal.cb({confirmed:true});assert.equal(l.state,'accepted');
 assert.equal(apiCalls.find(x=>x.p_action==='accept').p_data.letter_hash,'hash');
 assert.match(modal.html,/Download signed PDF/);assert.match(modal.html,/Employee drawn receipt signature/);
+// A received letter remains in employee navigation after Owner disables the center.
+s.data.appointment_received_access=true;s.data.org.appointment_center_enabled=false;s.data.me.appointment_access=false;
+assert(canAppointment(s.data));assert(navFor(s.data,false).some(x=>x[0]==='appointments'));
+s.data.me={id:'owner',role:'owner'};await appointmentAction('appt-letter-permission:letter',s,h);assert.match(modal.html,/Developer-only revocation/);
+await appointmentAction('appt-bulk',s,h);assert.match(modal.html,/All reviewed drafts|all reviewed drafts/);await modal.cb({enabled:true,include_drafts:true,confirmed:true});assert(apiCalls.some(x=>x.p_action==='bulk_permission'&&x.p_data.include_drafts));
+const legacy={...l,receipt_kind:null};assert.match(letterHtml(legacy),/EMPLOYEE ACCEPTANCE/);assert.match(letterHtml(l),/EMPLOYEE ACKNOWLEDGMENT OF RECEIPT/);
 console.log('PASS: independent feature/nav, owner settings, payroll autofill, reviewed immutable issue, staff permission, touch signature clear/accept, signed PDF button gate and XSS escaping');
