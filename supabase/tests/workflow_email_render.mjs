@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {renderWorkflowEmail,buildMailMessage,viewUrl} from '../functions/inlist-v2-mail/email.ts';
+const fixture={id:'b58b99ea-0d3f-45c2-8f6a-a1c2bfadc21b',notification_id:'ac4cf207-09b5-4e3e-b40f-b7c85ceafb24',subject:'IN-LIST: Leave — Approved',body:'Dear QA Staff,\n\nOrganization: QA Hospital\nDate: 24-12-2026\nLeave type: OL\nReviewed by: Owner <test> & HR',recipient:'qa@example.invalid'};
+const r=renderWorkflowEmail(fixture);
+assert.match(r.html,/View Details/);assert.match(r.html,/Owner &lt;test&gt; &amp; HR/);assert(!r.html.includes('<test>'));
+assert.equal(r.url,'https://app.in-list.in/?notification='+fixture.notification_id);assert.match(r.text,/Leave type: OL/);
+assert.equal(viewUrl('javascript:alert(1)'),'https://app.in-list.in/');
+const message=buildMailMessage('no-reply@in-list.in',fixture);assert.match(message,/multipart\/alternative/);assert.match(message,/Content-Type: text\/plain/);assert.match(message,/Content-Type: text\/html/);assert.match(message,/From: IN-LIST Notifications <no-reply@in-list.in>/);assert(message.endsWith('\r\n.\r\n'));
+assert.throws(()=>buildMailMessage('no-reply@in-list.in',{...fixture,recipient:'bad\r\nBcc: attacker@example.invalid'}));
+console.log('PASS: multipart branded HTML, safe View Details target, HTML escaping, plain text fallback, and header injection protection.');

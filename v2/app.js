@@ -22,6 +22,34 @@ let ctx=null,snap=null,org=null,page='dashboard',authMode='login',authEmail='',a
 // Availability uses a small server-side status RPC (not the workforce snapshot).
 let serviceStatus=null,pickerStatus=[],connectionIssue=false,serviceEpoch=0,serviceBusy=false,marqueePaused=false,booting=false;
 let overlayKey='';
+// Email's View Details link carries only an opaque notification ID, never a login token.
+// Resolve it server-side after sign-in; a different user's link reveals nothing.
+let linkedNotice=new URLSearchParams(globalThis.location?.search||'').get('notification');
+if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(linkedNotice||''))linkedNotice=null;
+function clearLinkedNotice(){linkedNotice=null;const q=new URLSearchParams(location.search||'');q.delete('notification');history.replaceState({},'',location.pathname+(q.size?'?'+q.toString():'')+(location.hash||''));}
+async function openLinkedNotice(){
+ if(!linkedNotice)return false;
+ const id=linkedNotice;let target;
+ try{
+  target=await API.rpc('notification_link',{p_id:id});
+  if(!ctx?.memberships?.some(m=>m.org_id===target.org_id)||target.notification?.id!==id)throw Error('Notification unavailable');
+  await openWorkspace(target.org_id);
+  if(!snap||org!==target.org_id||activeWindow())return true;
+  await go('notifications');
+  if(page!=='notifications')throw Error('Notification unavailable');
+  const n=target.notification;
+  const rd=await API.action('notification_read',org,{id});
+  if(org!==target.org_id)return true;
+  snap.notification_unread=rd.unread;for(const v of snap.notifications||[]){if(v.id===id)v.read_at=rd.read_at}
+  renderApp();
+  modal(n.title,'<div class="inbox-detail"><time class="muted">'+E(UI.fmt(n.created_at))+' IST</time><div class="inbox-body">'+E(n.body)+'</div></div><div class="row end">'+btn('Close','close-dialog')+'</div>');
+  clearLinkedNotice();return true;
+ }catch(e){
+  if(e.network||e.status>=500||e.message==='INLIST_MAINTENANCE'){toast('This notification is temporarily unavailable. Open the email link again when the service returns.',true);return true;}
+  clearLinkedNotice();toast('This notification is unavailable for your account.',true);return false;
+ }
+}
+
 function activeWindow(){return org?serviceStatus?.maintenance:null}
 function showServiceOverlay(){
  const kind=navigator.onLine===false?'offline':connectionIssue?'connection':activeWindow()?'maintenance':'';
@@ -95,7 +123,7 @@ function renderAuth(mode=authMode){authMode=mode;const back=btn('Back to sign in
  }catch(err){toast(err.message,true);if(mode==='login'&&/email.*confirm/i.test(err.message)){renderAuth('verify')}}finally{authBusy=false;b.disabled=false}};
 }
 async function stopSharing(){if(dataState.shareTimer){clearInterval(dataState.shareTimer);dataState.shareTimer=null;if(org)try{await API.action('location_stop',org)}catch{}}}
-async function loadContext(autoMaintenance=true){clearRosterImport(state);clearAppointmentTransient(state);delete dataState.apptHome;delete dataState.apptStudio;await stopSharing();org=null;snap=null;ctx=null;resetService();filter='';delete dataState.profilePics;delete dataState.payHome;delete dataState.payStudio;delete dataState.tablePages;delete dataState.inbox;delete dataState.monthlyPayroll;delete dataState.companyDetail;delete dataState.controlRows;delete dataState.controlOrg;delete dataState.devAttendance;ctx=await API.context();org=null;snap=null;renderPicker();await checkService(false,true);if(autoMaintenance&&!ctx.developer&&ctx.memberships.length===1&&maintenanceFor(ctx.memberships[0].org_id))await openWorkspace(ctx.memberships[0].org_id);}
+async function loadContext(autoMaintenance=true){clearRosterImport(state);clearAppointmentTransient(state);delete dataState.apptHome;delete dataState.apptStudio;await stopSharing();org=null;snap=null;ctx=null;resetService();filter='';delete dataState.profilePics;delete dataState.payHome;delete dataState.payStudio;delete dataState.tablePages;delete dataState.inbox;delete dataState.monthlyPayroll;delete dataState.companyDetail;delete dataState.controlRows;delete dataState.controlOrg;delete dataState.devAttendance;ctx=await API.context();org=null;snap=null;renderPicker();await checkService(false,true);if(await openLinkedNotice())return;if(autoMaintenance&&!ctx.developer&&ctx.memberships.length===1&&maintenanceFor(ctx.memberships[0].org_id))await openWorkspace(ctx.memberships[0].org_id);}
 function renderPicker(){app.innerHTML='<header class="topbar">'+brand()+'<div class="spacer"></div><span class="desktop-only">'+E(ctx.email)+'</span>'+installBtn()+btn('Sign out','logout')+'</header><main class="org-picker"><div class="topline"><div><h1>Choose your workspace</h1><p class="subtitle">Your verified email controls your access.</p></div>'+registrationButton(ctx)+'</div><div class="stack">'+(ctx.developer?'<div class="card row space"><div><h2>'+E(ctx.developer_regional&&!ctx.developer_master?'Regional Developer Console':'Master Developer Console')+'</h2><p class="muted">'+E(ctx.developer_regional&&!ctx.developer_master?'Assigned cities, companies and features':'Platform, limits, features and subscriptions')+'</p></div>'+btn('Open console','open-dev','primary')+'</div>':'')+ctx.memberships.map(m=>'<div class="card row space"><div><h2>'+E(m.organization)+'</h2><p class="muted">'+E(m.code)+' · '+E(title(m.role))+'</p>'+maintenanceBadge(maintenanceFor(m.org_id))+'</div>'+btn(maintenanceFor(m.org_id)?'View maintenance':'Open workspace','open-org:'+m.org_id,'primary')+'</div>').join('')+ctx.invitations.map(i=>'<div class="card row space"><div><h2>'+E(i.organization)+'</h2><p class="muted">Invitation · '+E(title(i.role))+'</p></div>'+btn('Join organization','join:'+i.org_id,'primary')+'</div>').join('')+(!ctx.memberships.length&&!ctx.invitations.length&&!ctx.developer?empty(registrationEmptyText(ctx)): '')+'</div></main>'}
 function renderApp(){uiEpoch++;if(!snap)return renderPicker();const dev=org===null, nav=navFor(snap,dev);if(!nav.some(n=>n[0]===page))page=nav[0][0];const me=snap.me,info=snap.org;const unseen=snap.notification_unread??(snap.notifications?.filter(n=>!n.read_at).length||0);const mobile=dev?nav.slice(0,4):['dashboard','attendance','roster','notifications','more'].map(id=>nav.find(n=>n[0]===id)).filter(Boolean);app.innerHTML='<header class="topbar"><button class="btn menu-btn" data-act="menu" aria-label="Open menu">☰</button>'+brand()+'<div class="orghead">'+E(dev?(snap.regional?'Regional Developer':'Master Developer'):info.name)+'<small>'+E(dev?(snap.regional?'Assigned company access':'Platform administration'):info.code+' · '+title(me.role))+'</small></div><div class="spacer"></div><div class="topdate desktop-only">'+E(new Date().toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric'}))+'</div>'+(!dev?btn('🔔'+(unseen?' '+unseen:''),'nav:notifications'):'')+'<button class="btn" data-act="workspaces" aria-label="Switch workspace">↔ <span class="desktop-only">Workspace</span></button><button class="btn" data-act="logout" aria-label="Sign out">↪</button></header><div class="overlay" data-act="menu"></div><aside class="side"><div class="nav-caption">'+E(dev?'Platform':'Workspace · '+title(me.role))+'</div>'+nav.map(([id,label,icon])=>'<button class="navitem '+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span class="navicon">'+E(icon)+'</span>'+E(label)+(id==='notifications'&&unseen?'<span class="count">'+unseen+'</span>':'')+'</button>').join('')+'<div class="spacer"></div><div class="nav-caption">IN-LIST V2 · Connected</div></aside><main class="main" id="main">'+serviceBanner()+renderScreen(state)+'</main><nav class="mobile-bottom">'+mobile.map(([id,label,icon])=>'<button class="'+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span>'+E(icon)+'</span>'+E(label)+'</button>').join('')+'</nav>';
  const searchBox=$('#search');if(searchBox){searchBox.value=filter;if(dev)applySearch();}

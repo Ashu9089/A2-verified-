@@ -1,0 +1,19 @@
+export type WorkflowJob={id:string;notification_id?:string;recipient:string;subject:string;body:string};
+const encoder=new TextEncoder();
+const b64=(s:string)=>btoa(Array.from(encoder.encode(s),b=>String.fromCharCode(b)).join(""));
+const wrap=(s:string)=>b64(s).match(/.{1,76}/g)?.join("\r\n")||"";
+const h=(s:string)=>s.replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]||ch));
+const idPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const viewUrl=(id?:string)=>"https://app.in-list.in/"+(id&&idPattern.test(id)?"?notification="+id:"");
+export function renderWorkflowEmail(job:WorkflowJob){
+ const url=viewUrl(job.notification_id);
+ const title=job.subject.replace(/^IN-LIST:\s*/i,"");
+ const paragraphs=String(job.body||"").split(/\r?\n\r?\n/).map(p=>'<p style="font-family:Arial,sans-serif;font-size:15px;line-height:1.65;color:#272438;margin:0 0 16px">'+h(p).replace(/\r?\n/g,"<br>")+"</p>").join("");
+ const html='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+h(title)+'</title></head><body style="margin:0;background:#f4f1f8;font-family:Arial,sans-serif"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f4f1f8"><tr><td align="center" style="padding:24px 12px"><table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:600px;background:white;border:1px solid #e6e0ee;border-radius:16px;overflow:hidden"><tr><td style="background:#35105f;padding:22px 26px;color:white"><div style="font-size:22px;font-weight:bold;letter-spacing:1px">IN-LIST</div><div style="font-size:12px;color:#e6d8ff;margin-top:5px">WORKFORCE MANAGEMENT · NOTIFICATION</div></td></tr><tr><td style="padding:26px"><div style="font-size:13px;color:#6744a0;font-weight:bold;text-transform:uppercase;letter-spacing:.6px">WORKSPACE UPDATE</div><h1 style="font-size:24px;color:#22183b;line-height:1.3;margin:8px 0 25px">'+h(title)+'</h1>'+paragraphs+'<table role="presentation" cellspacing="0" cellpadding="0"><tr><td bgcolor="#35105f" style="border-radius:9px"><a href="'+url+'" style="display:inline-block;padding:14px 24px;font-size:15px;font-weight:bold;color:#ffffff;text-decoration:none">View Details</a></td></tr></table><p style="font-size:12px;color:#625a73;line-height:1.6;margin:17px 0 0">Sign in securely. This link does not grant access or contain your password. Your organization permissions still apply.</p></td></tr><tr><td style="background:#f9f7fc;padding:18px 26px;color:#625a73;font-size:12px;line-height:1.6">IN-LIST &bull; Automatic service notification<br>Do not reply to this email. <a href="https://app.in-list.in/" style="color:#35105f">app.in-list.in</a></td></tr></table></td></tr></table></body></html>';
+ return {html,text:job.body+"\n\nView Details: "+url+"\n\nIN-LIST · Automatic notification. Please sign in securely.",url};
+}
+export function buildMailMessage(sender:string,job:WorkflowJob){
+ if(!idPattern.test(job.id)||!/^no-reply@in-list\.in$/.test(sender)||!/^[^\s<>\r\n@]+@[^\s<>\r\n@]+\.[^\s<>\r\n@]+$/.test(job.recipient))throw Error("Invalid SMTP envelope");
+ const {text,html}=renderWorkflowEmail(job),boundary="inlist_"+job.id;
+ return ["From: IN-LIST Notifications <"+sender+">","To: <"+job.recipient+">","Subject: =?UTF-8?B?"+b64(job.subject)+"?=","Message-ID: <"+job.id+"@in-list.in>","Date: "+new Date().toUTCString(),"MIME-Version: 1.0",'Content-Type: multipart/alternative; boundary="'+boundary+'"',"","--"+boundary,"Content-Type: text/plain; charset=UTF-8","Content-Transfer-Encoding: base64","",wrap(text),"--"+boundary,"Content-Type: text/html; charset=UTF-8","Content-Transfer-Encoding: base64","",wrap(html),"--"+boundary+"--",".",""].join("\r\n");
+}
