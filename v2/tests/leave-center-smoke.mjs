@@ -18,7 +18,7 @@ globalThis.document={querySelector(){return el}};
 const owner={org:'qa',data:{me:{role:'owner',id:'own'}},dataState:{}};
 const policy={enabled:true,owner_edit:true,rules:collectLeaveRules(input),co_automatic:true,co_min_minutes:360,co_lapse_days:2,co_grace_months:1,unpaid_when_empty:true,updated_at:'2026-12-27T00:00:00Z'};
 const h={api:{rpc:async(n,p)=>{assert.equal(n,'leave_center');calls.push(p);if(p.p_action==='policy')return {policy,can_edit:true};if(p.p_action==='staff')return {rows:[{id:'emp',name:'Sample manager',employee_code:'QA1',enabled:true,report_count:2,manager_permission:false}],next:null};if(p.p_action==='balance')return {...balance,can_edit:true};return {ok:true};}},modal(title,html,cb){modal={title,html,cb}}};
-await leaveCenterAction('leave-center-policy',owner,h);assert.match(modal.html,/Automatic compensatory off/);assert.match(modal.html,/Minimum completed service/);
+await leaveCenterAction('leave-center-policy',owner,h);assert.match(modal.html,/Automatic compensatory off/);assert.match(modal.html,/Minimum completed service/);assert.match(modal.html,/0 = month-end/);assert.match(modal.html,/0 = any valid completed IN–OUT/);
 await leaveCenterAction('leave-center-staff:qa',owner,h);assert.match(modal.html,/Grant manager access/);await leaveCenterAction('leave-center-delegate:emp',owner,h);assert.match(modal.html,/direct reports/);
 await modal.cb({enabled:true,reason:'QA permission'});assert(calls.some(x=>x.p_action==='delegate'&&x.p_data.enabled));
 await leaveCenterAction('leave-center-person:emp',owner,h);assert.match(modal.html,/Grant leave days/);

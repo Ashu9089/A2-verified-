@@ -28,10 +28,10 @@ async function showPolicy(s,h,oid,dev){
  h.modal('Leave policy & balance center',form(intro+staffButton+
  check('Enable managed leave credits and approval balance checks','enabled',!!p.enabled)+
  '<h3>Automatic compensatory off (CO)</h3>'+check('Credit 1 CO for completed biometric duty on published weekly off or company holiday','co_automatic',!!p.co_automatic)+
- field('Minimum verified duty minutes for 1 CO','co_min_minutes','number',p.co_min_minutes??360,'required min="1" max="1440"')+
+ field('Minimum verified duty minutes (0 = any valid completed IN–OUT)','co_min_minutes','number',p.co_min_minutes??0,'required min="0" max="1440"')+
  field('Unused CO expiry deduction per month (0 = no deduction)','co_lapse_days','number',p.co_lapse_days??0,'required min="0" max="31"')+
- field('Full months of grace before lapse','co_grace_months','number',p.co_grace_months??1,'required min="1" max="12"')+
- '<p class="muted small">Example: 4 CO earned in December, grace 1 month and deduction 2. If no approved CO is taken in January, up to 2 unused old credits lapse at February start. Reserved leave is protected. Unverified/missing punches never earn credit.</p>'+
+ field('Extra full months before lapse (0 = month-end)','co_grace_months','number',p.co_grace_months??0,'required min="0" max="12"')+
+ '<p class="muted small">Example: 4 CO earned in December, grace 0 and deduction 2: if no approved CO is taken in December, 2 unused CO lapse at January start (2 remain). Grace 1 waits until February. Minimum minutes 0 credits any valid complete biometric duty pair; missing or ambiguous punches never earn CO. Reserved leave is protected. New punch pairs are prioritized for automatic reconciliation.</p>'+
  check('Allow unpaid leave only after paid leave balances are exhausted','unpaid_when_empty',!!p.unpaid_when_empty)+
  (dev?check('Allow Owner and delegated managers to edit leave entitlements','owner_edit',p.owner_edit!==false):'')+
  '<h3>Service / tenure-based leave rules</h3><p class="muted small">Example: CL, 3 months, monthly, 2 days; PL, 12 months, yearly, 6 days. Choose skip to remove a rule. Changes do not remove already credited or used leave.</p><div id="leave-rule-list">'+(p.rules||[]).map((r,i)=>row(i,r)).join('')+'</div><button type="button" class="btn" id="leave-rule-add">+ Add tenure rule</button>'+reason(),'Save leave policy'),async v=>{
