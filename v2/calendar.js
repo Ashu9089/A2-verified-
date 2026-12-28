@@ -1,3 +1,4 @@
+import {ownerAttendanceAnalysis} from './attendance-analysis.js';
 import {swapDateAvailable} from './swap-center.js';
 import * as U from './ui.js';
 const {E,btn,field,select,check,form,card,table,empty,title,today,dateOf,fmt,time,isodate,nextDay}=U;
@@ -106,7 +107,7 @@ function listView(days,kind){const row=d=>{let first=d.punches.find(p=>p.directi
 export function renderCalendar(s,kind){if(!calendarAccess(s.data,kind))return card('Calendar access','<div class="notice">The '+E(kind)+' calendar is not enabled for this workspace'+(s.data.me.role==='employee'?' or your employee access':'')+'. '+(s.data.me.role==='owner'?'Ask your developer to enable it.':'Contact your owner.')+'</div>');
 const [c,staff]=selected(s,kind),shell=controls(s,kind,c,staff);if(c.error)return card(kind==='attendance'?'Attendance calendar':'Roster calendar',shell+'<div class="notice warning">'+E(c.error)+'</div>'+btn('Try again','cal-retry:'+kind));
 if(!c.data)return card(kind==='attendance'?'Attendance calendar':'Roster calendar',shell+'<div class="empty" aria-live="polite">Loading monthly records…</div>');
-const days=classifyMonth(c.data,kind);return card(kind==='attendance'?'Attendance calendar':'Roster calendar',shell+counts(days,kind)+(c.view==='list'?listView(days,kind):dateGrid(days,kind))+'<p class="cal-foot muted small">Select any date for details. Times use IST. Yellow dot = published company holiday.</p>');}
+const days=classifyMonth(c.data,kind);return card(kind==='attendance'?'Attendance calendar':'Roster calendar',shell+counts(days,kind)+(c.view==='list'?listView(days,kind):dateGrid(days,kind))+'<p class="cal-foot muted small">Select any date for details. Times use IST. Yellow dot = published company holiday.</p>')+(kind==='attendance'&&s.data.me.role==='owner'?ownerAttendanceAnalysis(days,staff.find(m=>m.id===c.member)?.name||'Selected staff',c.month):'');}
 function detailHtml(s,d,kind){let first=d.punches.find(p=>p.direction==='in'),last=[...d.punches].reverse().find(p=>p.direction==='out');const holidays=d.holidays.map(h=>'<div class="notice cal-event"><span class="cal-holiday-dot inline"></span>'+E(h.title)+'</div>').join('');
 const leave=d.leave?'<div class="notice">'+E(d.leave.leave_type)+' · Approved leave</div>':'';
 let html='<div class="row" style="margin-bottom:14px">'+statusTags(d,kind)+(d.shifts.length>1&&kind==='roster'?tag('double',kind):'')+'</div>'+holidays+leave;

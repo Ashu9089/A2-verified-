@@ -89,3 +89,9 @@ export async function dashboardAction(act,s,h){
  await fetchPage(s,st,h.api);return true;
 }
 
+
+export function departmentOverview(overview){
+ if(!Array.isArray(overview?.departments))return '';
+ const rows=overview.departments;
+ return U.card('Department-wise staff & duty places','<p class="muted small">Active staff by department. Duty place counts use published rosters overlapping today in IST, including last night. Now means currently scheduled, not GPS-confirmed presence. Staff with multiple duty places may appear in more than one place.</p><div class="department-grid">'+rows.map(d=>'<section class="department-tile"><div class="row space"><h3>'+E(d.department)+'</h3><strong class="department-count">'+E(d.active)+'</strong></div><div class="muted small">'+E(d.active)+' active · '+E(d.inactive)+' inactive</div>'+(d.places===null?'': '<p><strong>'+E(d.scheduled_now)+' scheduled now</strong> · '+E(d.scheduled_today)+' scheduled today</p>'+table(['Duty place','Now','Today'],(d.places||[]).map(p=>[E(p.place),E(p.scheduled_now),E(p.scheduled_today)]),'No published duty places today.'))+'</section>').join('')+'</div>'+(!rows.length?'<p>No departments yet.</p>':''));
+}
