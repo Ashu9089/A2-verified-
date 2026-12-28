@@ -1,3 +1,4 @@
+import {biometricHealthCard} from './biometric-health.js';
 import * as U from './ui.js';
 const {E,btn,field,textarea,check,pill,table,form,fmt,title,metric,card}=U;
 const rpc=(api,action,data={})=>api.rpc('regional_admin',{p_action:action,p_data:data});
@@ -47,7 +48,7 @@ export function regionalAllows(s,act){
  if(['platform-branches','platform-branch-add','dev-branch-profile'].includes(cmd))return regionalHas(s,'branches');
  if(cmd==='dev-company-profile')return regionalHas(s,'company_profile');
  if(['platform-state','control-status'].includes(cmd))return regionalHas(s,'company_status');
- if(cmd==='platform-health')return regionalHas(s,'biometric_monitor');
+ if(cmd==='platform-health'||cmd==='bio-health')return regionalHas(s,'biometric_monitor');
  if(['platform-policy','platform-feature','dev-role-permissions','dev-report-access','dev-owner-email'].includes(cmd))return cmd==='platform-policy'&&arg==='support_enabled'?regionalHas(s,'support'):regionalHas(s,'company_settings');
  if(['dev-backups','dev-backup-create'].includes(cmd))return regionalHas(s,'backups');
  if(cmd==='dev-backup-restore')return regionalHas(s,'backups')&&regionalHas(s,'company_settings');
@@ -63,11 +64,11 @@ export function regionalView(s){
   return '<div class="topline"><div><div class="crumb">IN-LIST / Regional Developer / Assigned company</div><h1>'+E(o.name)+'</h1><p class="subtitle">'+E(o.code)+' · '+E(o.developer_city||'Unassigned city')+' / '+E(o.developer_state||'Unassigned state')+'</p></div>'+actions(btn('← Companies','dev-back'),btn('Refresh','dev-company:'+id))+'</div><div class="grid">'+
    '<section class="card platform-command-card"><div><span class="dev-tag">REGIONAL WORKSPACE</span><h2>Assigned controls</h2><p>Only the Master Developer’s delegated features are available for this company.</p>'+btn('Open assigned controls','platform-center:'+id,'primary')+'</div><div class="platform-command-count"><strong>'+features.length+'</strong><span>permission groups</span></div></section>'+
    metric('Active staff',c.active||0,'♙')+metric('Branches',d.branches?.length||0,'▦')+metric('Inactive staff',c.inactive||0,'−')+metric('Suspended staff',c.suspended||0,'!')+
-   card('Available company controls',actions(...quick.map(x=>btn(x[0],x[1],'primary'))))+card('Delegated permissions',permissions||'<p>No permissions delegated.</p>')+'</div>';
+   biometricHealthCard(s)+card('Available company controls',actions(...quick.map(x=>btn(x[0],x[1],'primary'))))+card('Delegated permissions',permissions||'<p>No permissions delegated.</p>')+'</div>';
  }
  return '<div class="topline"><div><div class="crumb">IN-LIST / Regional Developer</div><h1>'+E(s.data.regional_name||'Regional Developer')+'</h1><p class="subtitle">Master-controlled location and feature access.</p></div>'+btn('Refresh','refresh')+'</div><div class="grid">'+
  '<section class="card platform-command-card"><div><span class="dev-tag">CITY / REGIONAL ACCESS</span><h2>Assigned company directory</h2><p>Only explicitly assigned companies and cities are visible. Global platform controls remain with the Master Developer.</p><p>'+E((s.data.regional_cities||[]).map(x=>x.replace('|',' / ')).join(' · ')||'Explicit company assignments')+'</p></div><div class="platform-command-count"><strong>'+rows.length+'</strong><span>assigned companies</span></div></section>'+
- card('Your permission groups',permissions||'<p class="muted">No features assigned yet.</p>')+
+ biometricHealthCard(s)+card('Your permission groups',permissions||'<p class="muted">No features assigned yet.</p>')+
  '<section class="card dev-list-head"><div class="row space"><h2>Companies</h2><input id="search" type="search" placeholder="Search assigned companies"></div></section>'+
  (rows.map(o=>'<section class="card third company-card" data-search-row><div class="row space"><span class="company-avatar">'+E(o.name.slice(0,2).toUpperCase())+'</span>'+pill(o.active?'active':o.archived_at?'archived':o.suspended_at?'suspended':'inactive')+'</div><h2>'+E(o.name)+'</h2><p>'+E(o.code+' · '+(o.developer_city||'City unassigned'))+'</p><div class="row space company-mini"><div><small>Staff</small><strong>'+E(o.staff_count)+'</strong></div><div><small>Branches</small><strong>'+E(o.branch_count)+'</strong></div></div>'+btn('Open assigned company','dev-company:'+o.id,'primary wide')+'</section>').join('')||card('No assigned companies','<p class="muted">Ask the Master Developer to assign a city or specific company.</p>'))+'</div>';
 }

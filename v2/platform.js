@@ -76,6 +76,7 @@ export function platformCatalog(o){
   c('Shift Swap permissions & limits','Developer permission, monthly staff cap and advance date limit.','swap-center-policy:'+id),
   c('Biometric device mapping','Map active devices to a company and branch.','bio-map'),
   c('Biometric sync diagnostics','Active devices, last sync and unmatched machine punches.','platform-health:'+id+':biometric'),
+  c('Biometric health alerts','Developer-only device upload, cloud sync and matching warnings.','bio-health:'+id),
   policy('edit_days'),policy('owner_edit_window'),policy('ot_min'),policy('ot_max_dates'),policy('ot_reporting'),policy('handover_required'),policy('half_day')
  ]],
  ['Independent module switches','⚙',features.map(k=>c(title(k)+' access','Change company-wide availability of '+title(k)+'.','platform-feature:'+id+':'+k,(o.features||[]).includes(k)?'ON':'OFF'))],

@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {deviceFlags,healthAllowed,biometricHealthCard,ensureBiometricHealth,biometricHealthAction} from '../biometric-health.js';
+const row={id:'d',company:'QA',branch:'MAIN',device_id:'QA device',code:'QA',sync_state:'sync_recent',upload_state:'quiet',raw_pending:1,unmatched:4,queue_delayed:true};
+assert.deepEqual(deviceFlags(row).issues,['Upload backlog >5 min']);assert.ok(deviceFlags(row).notes.includes('No recent device uploads'));
+const st={org:null,page:'dashboard',ctx:{email:'dev@example.invalid'},data:{regional:false},dataState:{}};
+let calls=[],render=0,modal,out={innerHTML:''};
+globalThis.document={querySelector:()=>out};
+const data={rows:[row],total:1,checked_at:'2026-12-28T16:00:00Z',quiet_minutes:360,next_offset:null};
+const api={rpc:async(n,p)=>{assert.equal(n,'biometric_health');calls.push(p);return data;}};
+await ensureBiometricHealth(st,api,()=>render++);assert.equal(render,1);assert.match(biometricHealthCard(st),/1 sync \/ queue alerts/);assert.match(biometricHealthCard(st),/not proof a machine is offline/);
+await ensureBiometricHealth(st,api,()=>render++);assert.equal(calls.length,1);
+const h={api,modal:(title,html,cb)=>modal={title,html,cb}};
+await biometricHealthAction('bio-health:all',st,h);assert.match(out.innerHTML,/Cloud sync success may be a heartbeat/);assert.match(out.innerHTML,/QA device/);
+await modal.cb({quiet:'15'});assert.equal(calls.at(-1).p_quiet_minutes,15);
+st.org='company';assert.equal(healthAllowed(st),false);assert.equal(biometricHealthCard(st),'');await assert.rejects(()=>biometricHealthAction('bio-health:all',st,h),/Developer/);
+st.org=null;st.data={regional:true,regional_permissions:['staff']};assert.equal(healthAllowed(st),false);
+console.log('PASS: developer-only dashboard, cached health poll, explicit quiet-vs-sync labels and threshold filter');
