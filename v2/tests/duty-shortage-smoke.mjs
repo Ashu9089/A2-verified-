@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {shortageCard,shortageAction,shortageVisible} from '../duty-shortage.js';
+const s={org:'org',data:{me:{id:'a',role:'owner'},org:{features:['roster']},branches:[{id:'b',code:'MAIN',name:'Main'}],members:[]}};
+const rs={owner:true,leave_adjusted:true,rows:[{id:'r',department:'Nursing',duty_place:'ICU',branch:'Main',shift_type:'night',start_at:'2026-12-28T14:30:00Z',end_at:'2026-12-29T02:30:00Z',minimum:2,scheduled_min:1,shortage:1,active_now:true,scheduled_now:1}],rules:[{id:'r',branch_id:'b',department:'Nursing',duty_place:'ICU',shift_type:'night',start_time:'20:00:00',end_time:'08:00:00',minimum:2,enabled:true}]};
+const calls=[];let modal;
+const h={api:{rpc:async(n,v)=>{assert.equal(n,'duty_shortage');calls.push(v);return v.p_action==='summary'?rs:{ok:true};}},modal:(title,html,cb)=>modal={title,html,cb}};
+assert.match(shortageCard(s,rs),/1 active shift window/);assert.match(shortageCard(s,rs),/not confirmed physical presence/);
+await shortageAction('shortage-open',s,h);assert.match(modal.html,/ICU/);assert.match(modal.html,/Add rule/);
+await shortageAction('shortage-edit:r',s,h);assert.match(modal.title,/Edit minimum/);
+await modal.cb({minimum:3});assert.equal(calls.at(-1).p_action,'save');assert.equal(calls.at(-1).p_data.id,'r');
+s.data.me.role='incharge';s.data.org.role_permissions={incharge:['roster']};rs.owner=false;await shortageAction('shortage-open',s,h);assert.doesNotMatch(modal.html,/Add rule/);
+await assert.rejects(()=>shortageAction('shortage-edit:r',s,h),/Owner required/);
+s.data.me.role='employee';assert.equal(shortageVisible(s),false);assert.equal(shortageCard(s,rs),'');
+console.log('PASS: dashboard shortage card, scoped incharge read-only, owner configuration, explicit schedule label');

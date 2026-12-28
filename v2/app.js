@@ -1,3 +1,4 @@
+import {shortageVisible,loadDutyShortage} from './duty-shortage.js';
 import {clearEmployeeImport} from './employee-import.js';
 import {developerBackupAction} from './developer-backup.js';
 import {developerNotificationAction} from './developer-notifications.js';
@@ -105,7 +106,7 @@ export const state={get data(){return snap},get ctx(){return ctx},get org(){retu
 dialog.addEventListener('close',()=>{clearRosterImport(state);clearAppointmentTransient(state);clearEmployeeImport(state)});
 export function modal(title,html,cb){dialog.innerHTML='<div class="modal-body"><div class="modal-head"><h2>'+E(title)+'</h2><button data-act="close-dialog" aria-label="Close">×</button></div>'+html+'</div>';if(!dialog.open)dialog.showModal();const f=$('#modal-form',dialog);if(f&&cb)f.onsubmit=async e=>{e.preventDefault();const submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{const result=await cb(values(f),f);if(result!==false){dialog.close();await reload();toast('Saved successfully');}}catch(err){toast(err.message,true)}finally{if(submit)submit.disabled=false}};}
 export async function run(name,data={},message='Saved successfully',refresh=true){const result=await API.action(name,org,data);if(refresh)await reload();if(message)toast(message);return result}
-export async function reload(){uiEpoch++;delete dataState.apptHome;const oid=org,context=ctx;const loaded=await API.snapshot(oid);if(oid!==org||ctx!==context||activeWindow())return;if(oid&&loaded.me?.role==='owner'){try{loaded.overview=await loadDashboardOverview(API,oid)}catch(e){console.warn('Overview unavailable',e.message)}}if(oid!==org||ctx!==context||activeWindow())return;snap=loaded;if(org===null&&dataState.companyDetail){dataState.companyDetail=await loadDeveloperCompany(API,dataState.companyDetail.company.id)}invalidateCalendars(state);renderApp();}
+export async function reload(){uiEpoch++;delete dataState.apptHome;const oid=org,context=ctx;const loaded=await API.snapshot(oid);if(oid!==org||ctx!==context||activeWindow())return;if(oid&&loaded.me?.role==='owner'){try{loaded.overview=await loadDashboardOverview(API,oid)}catch(e){console.warn('Overview unavailable',e.message)}}if(oid!==org||ctx!==context||activeWindow())return;if(page==='dashboard'&&shortageVisible({org:oid,data:loaded})){try{loaded.shortages=await loadDutyShortage(API,oid)}catch{loaded.shortages=null}}if(oid!==org||ctx!==context||activeWindow())return;snap=loaded;if(org===null&&dataState.companyDetail){dataState.companyDetail=await loadDeveloperCompany(API,dataState.companyDetail.company.id)}invalidateCalendars(state);renderApp();}
 export async function go(next){if(next==='appointments'&&page!==next)delete dataState.apptHome;if(next==='payroll'&&page!==next)delete dataState.payHome;if(next==='profile'&&page!==next)delete dataState.dashboardDetails;delete dataState.profilePics;if(next==='notifications'&&page!==next)delete dataState.inbox;page=next;filter='';delete dataState.tablePages;thread=null;renderApp();window.scrollTo({top:0});}
 function authShell(html){app.innerHTML='<div class="auth-layout"><aside class="auth-visual">'+brand()+'<div><h1>Workforce management, simplified.</h1><p>One secure workspace for attendance, rosters, leave, payroll and your people.</p><div class="auth-pills"><span>Biometric ready</span><span>Role-based access</span><span>Verified email</span></div></div><footer class="small">IN-LIST • Secure workforce portal</footer></aside><main class="auth-main">'+html+'<div class="row center">'+installBtn()+'</div></main></div>'}
 function renderAuth(mode=authMode){authMode=mode;const back=btn('Back to sign in','auth-login');let h='',body='',submit='';
@@ -214,6 +215,8 @@ async function refreshLive(){
   }
   const incoming=await API.snapshot(oid);if(!accept())return;
   if(incoming.me?.role==='owner'){try{incoming.overview=await loadDashboardOverview(API,oid);}catch{incoming.overview=null;}}
+  if(!accept())return;
+  if(screen==='dashboard'&&shortageVisible({org:oid,data:incoming})){try{incoming.shortages=await loadDutyShortage(API,oid)}catch{incoming.shortages=null}}
   if(!accept())return;
   if(screen==='attendance'||screen==='roster')await fetchVisibleCalendar(state,API,screen,accept);
   if(!accept())return;

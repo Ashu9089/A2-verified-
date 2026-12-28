@@ -35,7 +35,7 @@ await payrollAction('pay-calc:'+oid,s,h);assert.match(visible.html,/From date/);
 assert.match(output['#pay-calc-output'].innerHTML,/2 staff/);assert.match(output['#pay-calc-output'].innerHTML,/Set salary first/);
 assert.equal(calls.filter(p=>p.p_action==='staff').at(-1).p_data.department,'MRD');
 await payrollAction('pay-detail:'+oid+':A',s,h);assert.match(visible.html,/Extra weekly-off deduction/);assert.match(visible.html,/Attendance adjustments \/ review dates/);await payrollAction('pay-calc:'+oid,s,h);await payrollAction('pay-select-ready:'+oid,s,h);await payrollAction('pay-publish:'+oid,s,h);assert.match(visible.html,/Publish 1 payslips/);
-await visible.cb({confirm:true,notes:'QA reviewed',replace_existing:false});
+await visible.cb({confirm:true,audit_review:true,notes:'QA reviewed',replace_existing:false});
 const pub=calls.find(x=>x.p_action==='publish').p_data;assert.equal(pub.period_mode,'prorated');assert.equal(pub.from,quote.from);assert.equal(pub.to,quote.to);assert.equal(pub.entries[0].version,quote.version);assert.equal(pub.entries.length,1);
 await payrollAction('pay-calc:'+oid,s,h);await visible.cb({from:'2026-11-25',to:'2026-12-25',period_mode:'full_cycle',department:'MRD',q:'QA',status:'active'});assert.equal(calls.filter(x=>x.p_action==='calculate').at(-1).p_data.period_mode,'full_cycle');
 await payrollAction('pay-slip-view:'+oid+':slip',s,h);assert.match(visible.title,/2026-12-01 — 2026-12-02/);assert.match(visible.html,/PDF download requires permission/);

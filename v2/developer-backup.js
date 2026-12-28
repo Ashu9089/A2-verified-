@@ -2,12 +2,13 @@ import * as U from './ui.js';
 const {E,btn,field,textarea,check,form,table,toast}=U;
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
 export const BACKUP_TABLES=Object.freeze(["public.inlist_v2_organizations","public.inlist_v2_branches","public.inlist_v2_members","public.inlist_v2_punches","public.inlist_v2_rosters","public.inlist_v2_records","public.inlist_v2_requests","public.inlist_v2_files","public.inlist_v2_threads","public.inlist_v2_notifications","public.inlist_v2_audit","inlist_v2_private.appointment_letters","inlist_v2_private.appointment_audit","inlist_v2_private.branding","inlist_v2_private.company_announcements","inlist_v2_private.company_config_backups","inlist_v2_private.developer_punch_corrections","inlist_v2_private.id_card_branding","inlist_v2_private.id_card_metadata","inlist_v2_private.leave_lots","inlist_v2_private.leave_lapse","inlist_v2_private.leave_manager_permission","inlist_v2_private.leave_operations","inlist_v2_private.leave_policy","inlist_v2_private.leave_staff","inlist_v2_private.maintenance_windows","inlist_v2_private.organization_creation_audit","inlist_v2_private.payroll_audit","inlist_v2_private.profile_photo_audit","inlist_v2_private.profile_photos","inlist_v2_private.regional_developer_audit","inlist_v2_private.roster_import_audit","inlist_v2_private.swap_policy","inlist_v2_private.swap_staff","public.inlist_v2_messages","public.inlist_v2_email_outbox","inlist_v2_private.biometric_links","inlist_v2_private.biometric_inbox","inlist_v2_private.leave_use","inlist_v2_private.workflow_mail_scope"]);
+export const BACKUP_TABLES_V2=Object.freeze([...BACKUP_TABLES,'inlist_v2_private.duty_shortage_rules']);
 const magic=enc.encode('INLIST-BACKUP-V1\n'),iterations=600000,MAX=48*1024*1024;
 function mustCrypto(){if(!globalThis.crypto?.subtle)throw Error('Secure browser required (HTTPS)');}
 async function keyFor(password,salt){mustCrypto();const base=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 export function validateBackup(data,org){
- if(data?.format!=='inlist-company-backup'||data.version!==1||!data.company_id||(org&&data.company_id!==org)||!data.tables||!data.row_counts)throw Error('Invalid company backup');
- const entries=Object.entries(data.tables);if(entries.length!==BACKUP_TABLES.length||Object.keys(data.row_counts).length!==entries.length||BACKUP_TABLES.some(k=>!Object.hasOwn(data.tables,k)))throw Error('Incomplete backup; no file will be saved');
+ if(data?.format!=='inlist-company-backup'||![1,2].includes(data.version)||!data.company_id||(org&&data.company_id!==org)||!data.tables||!data.row_counts)throw Error('Invalid company backup');
+ const expected=data.version===2?BACKUP_TABLES_V2:BACKUP_TABLES;const entries=Object.entries(data.tables);if(entries.length!==expected.length||Object.keys(data.row_counts).length!==entries.length||expected.some(k=>!Object.hasOwn(data.tables,k)))throw Error('Incomplete backup; no file will be saved');
  for(const [name,values] of entries)if(!Array.isArray(values)||data.row_counts[name]!==values.length)throw Error('Incomplete backup table: '+name);
  const company=data.tables['public.inlist_v2_organizations'];
  if(company.length!==1||company[0].id!==data.company_id||company[0].code!==data.company_code)throw Error('Company does not match backup');
@@ -28,6 +29,79 @@ export async function decryptBackup(file,password){
  let plain;
  try{plain=new Uint8Array(await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:head,tagLength:128},await keyFor(password,salt),b.slice(head.length)));}catch{throw Error('Incorrect backup password or damaged backup file')}
  try{return validateBackup(JSON.parse(dec.decode(plain)));}finally{plain.fill(0)}
+}
+// Local dry-run only: never issues an RPC or creates an import payload.
+export function recoveryPreview(data,target){
+ validateBackup(data);
+ const tables=data.tables,t=k=>tables[k.startsWith('public.')||k.startsWith('inlist_v2_private.')?k:'public.inlist_v2_'+k]||[];
+ const priv=k=>t('inlist_v2_private.'+k);
+ const A=new Map(),warnings=new Map(),checkedRefs=new WeakMap();
+ const issue=(group,msg,warning=false)=>{const m=warning?warnings:A,key=group+' · '+msg;m.set(key,(m.get(key)||0)+1);};
+ const ids=rows=>new Set(rows.filter(r=>r&&r.id!=null).map(r=>String(r.id)));
+ const members=ids(t('members')),branches=ids(t('branches')),files=ids(t('files')),threads=ids(t('threads')),notices=ids(t('notifications')),lots=ids(priv('leave_lots')),requests=ids(t('requests')),links=ids(priv('biometric_links')),letters=ids(priv('appointment_letters')),punches=ids(t('punches'));
+ const indirect=new Set(['public.inlist_v2_messages','public.inlist_v2_email_outbox','inlist_v2_private.biometric_inbox','inlist_v2_private.leave_use','inlist_v2_private.workflow_mail_scope']);
+ const own='public.inlist_v2_organizations';
+ const ref=(r,k,set,group,required=false,warning=false)=>{
+  const problem=r[k]==null||r[k]===''?(required?'missing '+k:''):!set.has(String(r[k]))?'unresolved '+k:'';
+  if(!problem)return;const seen=checkedRefs.get(r)||new Set();const key=group+'|'+problem+'|'+warning;if(seen.has(key))return;seen.add(key);checkedRefs.set(r,seen);issue(group,problem,warning);
+ };
+ const object=r=>r&&typeof r==='object'&&!Array.isArray(r);
+ for(const [name,rows] of Object.entries(tables)){
+  const group=name.split('.').pop(),seen=new Set();
+  for(const r of rows){
+   if(!object(r)){issue(group,'invalid row');continue;}
+   if(name!==own&&!indirect.has(name)&&r.org_id!==data.company_id)issue(group,'missing or foreign company ID');
+   if(Object.hasOwn(r,'id')){
+    if(r.id==null||r.id==='')issue(group,'missing record ID');
+    else if(seen.has(String(r.id)))issue(group,'duplicate record ID');
+    else seen.add(String(r.id));
+   }
+   // Historical audit records may reference deleted objects by design.
+   if(Object.hasOwn(r,'member_id'))ref(r,'member_id',members,group,false,group.endsWith('_audit'));
+   if(Object.hasOwn(r,'branch_id'))ref(r,'branch_id',branches,group,false,group.endsWith('_audit'));
+  }
+ }
+ for(const r of priv('duty_shortage_rules').filter(object)){ref(r,'branch_id',branches,'duty_shortage_rules',true);ref(r,'manager_id',members,'duty_shortage_rules',false);}
+ for(const r of t('members').filter(object)){ref(r,'manager_id',members,'members',false,true);}
+ for(const r of t('punches').filter(object))ref(r,'member_id',members,'punches',true);
+ for(const r of t('rosters').filter(object))ref(r,'member_id',members,'rosters',true);
+ for(const r of t('threads').filter(object)){ref(r,'sender_id',members,'threads',true);ref(r,'recipient_id',members,'threads',true);}
+ for(const r of t('messages').filter(object)){ref(r,'thread_id',threads,'messages',true);ref(r,'sender_id',members,'messages',true);}
+ for(const r of t('email_outbox').filter(object)){ref(r,'notification_id',notices,'email_outbox',true);if(r.restore_send!==false||Object.hasOwn(r,'lease_id'))issue('email_outbox','unsafe replay capability');}
+ for(const r of priv('workflow_mail_scope').filter(object))ref(r,'notification_id',notices,'workflow_mail_scope',true);
+ for(const r of priv('biometric_inbox').filter(object))ref(r,'link_id',links,'biometric_inbox',true);
+ for(const r of priv('biometric_links').filter(object))if(r.enabled!==false||Object.hasOwn(r,'token_hash'))issue('biometric_links','unsafe active connector capability');
+ for(const r of priv('id_card_metadata').filter(object))if(r.sharing_allowed!==false||Object.hasOwn(r,'share_token'))issue('id_card_metadata','unsafe public share capability');
+ for(const r of priv('leave_use').filter(object)){ref(r,'lot_id',lots,'leave_use',true);ref(r,'request_id',requests,'leave_use',true);}
+ for(const r of priv('leave_lots').filter(object)){ref(r,'member_id',members,'leave_lots',true);if(!Number.isInteger(r.amount)||r.amount<1||!Number.isInteger(r.deducted)||r.deducted<0||r.deducted>r.amount)issue('leave_lots','invalid credit amount');}
+ for(const r of priv('appointment_audit').filter(object))ref(r,'letter_id',letters,'appointment_audit',false,true);
+ for(const r of priv('developer_punch_corrections').filter(object))ref(r,'punch_id',punches,'developer_punch_corrections',false,true);
+ const base64=v=>typeof v==='string'&&v.length>0&&v.length%4===0&&/^[A-Za-z0-9+/]*={0,2}$/.test(v);
+ let docs=0,photos=0,chatImages=0,signed=0,payroll=0;
+ for(const r of t('files').filter(object)){docs++;if(!base64(r.content_b64))issue('files','missing or invalid embedded file bytes');}
+ for(const r of t('records').filter(object)){if(r.data?.file_id&&!files.has(String(r.data.file_id)))issue('records','unresolved attachment file ID');if(['salary','payslip'].includes(r.kind)){payroll++;ref(r,'member_id',members,'payroll records',true);}}
+ for(const r of t('messages').filter(object))if(r.image_b64!=null){chatImages++;if(!base64(r.image_b64))issue('messages','invalid embedded image bytes');}
+ for(const r of priv('profile_photos').filter(object)){
+  if(r.kind==='staff'){ref(r,'member_id',members,'profile_photos',true);if(r.subject_id!==r.member_id)issue('profile_photos','subject/member mismatch');}
+  else if(r.kind!=='company'||r.subject_id!==data.company_id||r.member_id!=null)issue('profile_photos','invalid company photo subject');
+  if(r.image_data!=null){photos++;if(typeof r.image_data!=='string'||!/^\\x(?:[0-9a-fA-F]{2})+$/.test(r.image_data))issue('profile_photos','missing or invalid embedded photo bytes');}
+ }
+ for(const r of priv('appointment_letters').filter(object)){
+  ref(r,'member_id',members,'appointment_letters',true);
+  if(r.state==='accepted'||r.accepted_at!=null){signed++;if(!Array.isArray(r.signature)||!r.signature.length||!r.letter_hash||!r.receipt_hash||!r.payload)issue('appointment_letters','incomplete signed receipt');}
+ }
+ const match=!!target?.id&&!!target?.code&&target.id===data.company_id&&target.code===data.company_code;
+ return {match,sourceCode:data.company_code,createdAt:data.created_at,rows:Object.entries(data.row_counts),issues:[...A].map(([label,count])=>({label,count})),warnings:[...warnings].map(([label,count])=>({label,count})),attachments:{docs,photos,chatImages,signed,payroll}};
+}
+function recoveryHtml(data,target){
+ const p=recoveryPreview(data,target),good=p.match&&!p.issues.length;
+ return '<div class="notice '+(good?'':'warning')+'"><strong>'+E(!p.match?'BLOCKED — wrong company ID or code':p.issues.length?'BLOCKED — archive consistency issues':'Identity and local checks passed')+'</strong><p>Selected company: '+E(target.code)+' · '+E(target.id)+'<br>Archive company: '+E(data.company_code)+' · '+E(data.company_id)+'<br>Snapshot: '+E(p.createdAt)+'</p></div>'+
+ '<div class="notice">Preview only. No data is restored, transferred or changed. Existing live rows may conflict; live keys and business-rule recalculation were not compared. A reviewed isolated restore, account reverification and device credential rotation are still required. Never replay notifications or public share tokens.</div>'+
+ table(['Archived data','Count'],Object.entries(p.attachments).map(([k,n])=>[E(({docs:'Documents',photos:'Photos',chatImages:'Chat images',signed:'Signed receipts',payroll:'Salary / payslip records'})[k]),E(n)]))+
+ (p.issues.length?table(['Blocking consistency issue','Count'],p.issues.map(x=>[E(x.label),E(x.count)])):'')+
+ (p.warnings.length?table(['Historical links to review','Count'],p.warnings.map(x=>[E(x.label),E(x.count)])):'')+
+ '<p><strong>Excluded from the logical archive:</strong> passwords and authentication, active QR/share tokens, live location, global/cross-company data, connector credentials, transient queues, schema/platform settings and external files. New tables after V46 are not automatically covered by its fixed 40-table format.</p>'+
+ table(['Table','Archive rows'],p.rows.map(([k,n])=>[E(k.split('.').pop()),E(n)]));
 }
 async function saveEncrypted(file,name){U.download(name,file,'application/octet-stream');}
 export async function developerBackupAction(act,s,h){
@@ -51,10 +125,12 @@ export async function developerBackupAction(act,s,h){
     finally{for(const el of f.querySelectorAll('input[type=password]'))el.value='';v.password='';v.repeat='';}
    });return true;
  }
- h.modal('Verify encrypted backup',form('<p>Check your saved .inlistbak file and passphrase entirely on this device. Nothing is uploaded or restored.</p><label>Backup file<input type="file" name="archive" accept=".inlistbak" required></label>'+field('Backup passphrase','password','password','','required maxlength="200" autocomplete="off"')+'<div id="backup-verify-result"></div>','Verify backup'),async(v,f)=>{
+ const target=s.dataState.companyDetail?.company?.id===id?s.dataState.companyDetail.company:s.data?.organizations?.find(x=>x.id===id);
+ if(!target?.id||!target?.code)throw Error('Open a company first');
+ h.modal('Backup recovery preview',form('<div class="notice"><strong>'+E(target.name)+' · '+E(target.code)+'</strong><p>Check a saved .inlistbak and compare with the selected company. All checks stay on this device. Nothing is uploaded or restored.</p></div><label>Backup file<input type="file" name="archive" accept=".inlistbak" required></label>'+field('Backup passphrase','password','password','','required maxlength="200" autocomplete="off"')+'<div id="backup-verify-result"></div>','Run recovery preview'),async(v,f)=>{
   const el=f.querySelector('#backup-verify-result');el.textContent='Verifying…';
   try{const file=f.querySelector('[name=archive]').files[0];if(!file)throw Error('Choose backup');const data=await decryptBackup(file,v.password);
-   el.innerHTML='<div class="notice"><strong>Integrity verified</strong><p>'+E(data.company_code)+' · '+E(data.created_at)+'</p></div>'+table(['Table','Rows'],Object.entries(data.row_counts).map(([k,n])=>[E(k.split('.').pop()),E(n)]));return false;
+   el.innerHTML=recoveryHtml(data,target);return false;
   }catch(e){el.textContent='Verification failed.';throw e;}finally{f.querySelector('[name=password]').value='';v.password='';}
  });return true;
 }

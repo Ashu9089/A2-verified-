@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {payrollAudit as a,payrollAction} from '../payroll-center.js';
+assert.equal(a({error:'Set salary first'}).state,'blocked');
+assert.equal(a({version:'v',gross:1000,suggested_deduction:250}).state,'review');
+assert.equal(a({version:'v',gross:1000,suggested_deduction:249}).state,'ready');
+assert.equal(a({version:'v',review_required:1}).state,'blocked');
+assert.equal(a({version:'v',unrostered_completed_unexcused_days:3}).state,'review');
+assert.equal(a({published:true}).state,'published');
+assert.equal(a({version:'v',unmapped_biometric:1}).state,'blocked');
+const s={org:'ORG',dataState:{payStudio:{oid:'ORG',caps:{publisher:true},calc:{rows:[{id:'A',employee_code:'A',name:'A',gross:1000,suggested_deduction:250,version:'v',suggested_net:750}],selected:new Set(['A']),from:'2026-11-26',to:'2026-12-25',mode:'full_cycle'}}}};
+let modal,calls=0;
+const h={api:{rpc:async()=>{calls++;return {rows:[{id:'A',published:true}]};}},modal:(title,html,cb)=>modal={title,html,cb}};
+await payrollAction('pay-publish:ORG',s,h);assert.match(modal.html,/audit warnings/);await assert.rejects(()=>modal.cb({confirm:true,audit_review:false}),/Confirm review/);assert.equal(calls,0);
+await modal.cb({confirm:true,audit_review:true,notes:'Verified'});assert.equal(calls,1);
+console.log('PASS: advisory categories, 25% threshold, missing roster, warning confirmation before existing publish RPC');

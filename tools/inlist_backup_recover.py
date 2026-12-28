@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify or recover a V1 IN-LIST encrypted company archive on a trusted local computer.
+"""Verify or recover a V1/V2 IN-LIST encrypted company archive on a trusted local computer.
 Requires Python 3 and cryptography. Does not connect to Supabase or restore anything.
 """
 import argparse
@@ -29,8 +29,8 @@ def unlock(raw, password):
     except (InvalidTag, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("Incorrect backup passphrase or damaged archive") from exc
     tables, counts = data.get("tables"), data.get("row_counts")
-    if (data.get("format") != "inlist-company-backup" or data.get("version") != 1
-        or not isinstance(tables, dict) or len(tables) != 40
+    if (data.get("format") != "inlist-company-backup" or data.get("version") not in (1,2)
+        or not isinstance(tables, dict) or len(tables) != (41 if data.get("version")==2 else 40)
         or not isinstance(counts, dict) or set(tables) != set(counts)
         or any(not isinstance(rows, list) or counts[k] != len(rows)
                for k, rows in tables.items())):
