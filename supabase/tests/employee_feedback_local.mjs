@@ -1,0 +1,31 @@
+const {PGlite}=await import(process.env.PGLITE_MODULE);
+import {readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+const d=new PGlite();
+await d.exec(readFileSync(new URL('./business_centers_fixture_schema.sql',import.meta.url),'utf8'));
+for(const path of ['20261229002300_hr_extension_permissions.sql','20261229002303_employee_feedback.sql'])await d.exec(readFileSync(new URL('../migrations/'+path,import.meta.url),'utf8'));
+const org='10000000-0000-4000-8000-000000000001',otherOrg='10000000-0000-4000-8000-000000000002';
+const staff='20000000-0000-4000-8000-000000000001',owner='20000000-0000-4000-8000-000000000002',peer='20000000-0000-4000-8000-000000000003',master='20000000-0000-4000-8000-000000000004';
+await d.query("insert into public.inlist_v2_organizations(id,code,name) values ($1,'TEST-A','Company A'),($2,'TEST-B','Company B')",[org,otherOrg]);
+for(const [i,u,role] of [[1,staff,'employee'],[2,owner,'owner'],[3,peer,'employee'],[4,master,'developer']]){
+ const email='fixture'+i+'@example.invalid';
+ await d.query("insert into auth.users values($1,$2,now())",[u,email]);
+ if(role==='developer')await d.query("insert into public.inlist_v2_developers(email) values($1)",[email]);
+ else await d.query("insert into public.inlist_v2_members(id,org_id,email,employee_code,name,role,auth_id) values(gen_random_uuid(),$1,$2,$3,$4,$5,$6)",[org,email,'S'+i,'Staff '+i,role,u]);
+}
+const auth=async u=>{await d.query("select set_config('request.jwt.claim.sub',$1,false)",[u]);};
+const rpc=async (action,data={},o=org)=>(await d.query("select public.inlist_v2_employee_feedback($1,$2,$3::jsonb) r",[o,action,JSON.stringify(data)])).rows[0].r;
+await auth(staff);await assert.rejects(rpc('list'),/disabled/);
+await d.query("insert into inlist_v2_private.hr_extension_permissions(org_id,employee_feedback) values($1,true)",[org]);
+const created=await rpc('create',{category:'complaint',subject:'Synthetic',description:'Synthetic feedback',anonymous:true,confirmed:true});
+await assert.rejects(rpc('respond',{id:created.id,status:'resolved',response:'bad'}),/owner required/);
+await auth(peer);await assert.rejects(rpc('get',{id:created.id}),/unavailable/);
+await auth(owner);const list=await rpc('list');assert.equal(list.rows.length,1);assert.equal(list.rows[0].author_name,null);assert.equal(list.rows[0].author_code,null);assert.equal('member_id' in list.rows[0],false);
+const detail=await rpc('get',{id:created.id});assert.equal(detail.feedback.author_code,null);assert.equal('member_id' in detail.feedback,false);assert.equal('created_at' in detail.feedback,false);
+await assert.rejects(rpc('create',{category:'suggestion',subject:'Owner',description:'Owner feedback',anonymous:true,confirmed:true}),/staff/);
+await rpc('respond',{id:created.id,status:'resolved',response:'Reviewed'});await auth(staff);assert.equal((await rpc('get',{id:created.id})).feedback.owner_response,'Reviewed');await assert.rejects(rpc('get',{id:created.id},otherOrg),/access denied/);
+await auth(master);await assert.rejects(rpc('list'),/access denied/);
+const grants=(await d.query("select has_function_privilege('anon','public.inlist_v2_employee_feedback(uuid,text,jsonb)','execute') anon_exec,has_table_privilege('authenticated','inlist_v2_private.employee_feedback','select') direct_select")).rows[0];assert.deepEqual(grants,{anon_exec:false,direct_select:false});
+await d.query("update inlist_v2_private.hr_extension_permissions set employee_feedback=false where org_id=$1",[org]);await auth(staff);await assert.rejects(rpc('list'),/disabled/);
+console.log('PASS isolated PGlite gate, anonymity projection, role/peer/company restrictions, status response, no table access');
+await d.close();

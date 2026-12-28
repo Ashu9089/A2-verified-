@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {employeeFeedbackCard,employeeFeedbackAction,clearEmployeeFeedbackState} from '../employee-feedback.js';
+const org='12345678-1234-1234-1234-123456789012',id='87654321-1234-1234-1234-123456789012';
+const calls=[];let body,callback;
+const s={org,data:{me:{id:'member',role:'employee',enabled:true}},dataState:{}};
+const testRow={id,subject:'<script>Unsafe</script>',category:'complaint',anonymous:true,status:'pending',created_day:'2026-12-29'};
+const h={api:{rpc:async(n,p)=>{assert.equal(n,'employee_feedback');calls.push(p);switch(p.p_action){case 'list':return{company:'Test',rows:[testRow],counts:{pending:1},owner:s.data.me.role==='owner'};case 'create':return{id};case 'get':return{owner:s.data.me.role==='owner',feedback:{...testRow,description:'<img src=x>',owner_response:'<b>reply</b>'}};case 'respond':return{ok:true};}}},modal:(t,b,c)=>{body=b;callback=c;}};
+assert.match(employeeFeedbackCard(s),/employee-feedback-open/);
+await employeeFeedbackAction('employee-feedback-open',s,h);assert.match(body,/Anonymous to company/);assert.match(body,/Database administrators/);assert.match(body,/&lt;script&gt;/);assert.doesNotMatch(body,/<script>/);
+await employeeFeedbackAction('employee-feedback-new',s,h);assert.match(body,/Hide my name/);
+await assert.rejects(()=>callback({confirmed:false}),/Confirm/);
+await callback({confirmed:true,anonymous:true,subject:'Feedback',category:'complaint',description:'Synthetic message'});
+assert.equal(calls.find(x=>x.p_action==='create').p_data.anonymous,true);assert.match(body,/&lt;img src=x&gt;/);assert.equal(callback,undefined);
+clearEmployeeFeedbackState(s);await assert.rejects(()=>employeeFeedbackAction('employee-feedback-new',s,h),/Open Employee Feedback/);
+s.data.me.role='owner';await employeeFeedbackAction('employee-feedback-open',s,h);assert.doesNotMatch(body,/New feedback/);
+await employeeFeedbackAction('employee-feedback-detail:'+id,s,h);assert.match(body,/Save response/);await callback({status:'resolved',response:'Reviewed'});assert.equal(calls.find(x=>x.p_action==='respond').p_data.status,'resolved');
+s.org='other';await assert.rejects(()=>employeeFeedbackAction('employee-feedback-refresh',s,h),/Workspace changed/);
+console.log('PASS employee feedback: confidentiality wording, anonymous submission, escaped content, employee own view, owner reply, workspace guard');

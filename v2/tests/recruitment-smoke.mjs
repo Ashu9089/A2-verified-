@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {recruitmentAction as go,recruitmentCard} from '../recruitment.js';
+const s={org:'ORG',data:{me:{id:'OWNER',role:'owner'}},dataState:{}},out={innerHTML:''};globalThis.document={querySelector:()=>out};
+let modal,calls=[],v={id:'V',title:'QA <Nurse>',state:'open',openings:1},c={id:'C',name:'QA <Candidate>',stage:'interview'};
+const h={modal:(title,html,cb)=>modal={title,html,cb},api:{rpc:async(n,p)=>{assert.equal(n,'recruitment');assert.equal(p.p_org,'ORG');calls.push(p);switch(p.p_action){case 'vacancies':return {rows:[{...v,joined:0,candidates:1}],branches:[]};case 'vacancy':return {vacancy:v,version:'V1',branches:[]};case 'candidates':return {rows:[c]};case 'candidate':return {candidate:c,version:'C1'};case 'save_vacancy':return {id:'V'};case 'save_candidate':case 'redact_candidate':return {id:'C'};default:throw Error(p.p_action);}}}};
+assert.equal(recruitmentCard(s,'ORG',false),'');assert.match(recruitmentCard(s,'ORG',true),/recruitment-open:ORG/);
+await go('recruitment-open:ORG',s,h);assert.match(out.innerHTML,/QA &lt;Nurse&gt;/);assert.match(modal.html,/does not automatically create employee/);
+await go('recruitment-edit-vacancy:ORG:V',s,h);await modal.cb({title:'Nurse',state:'open',openings:'2',reason:'Update'});assert(calls.some(x=>x.p_action==='save_vacancy'&&x.p_data.version==='V1'));
+await go('recruitment-edit-candidate:ORG:V:C',s,h);assert.match(modal.html,/employee creation is separate/);await modal.cb({name:'QA',state:'interview',interview_at:'2027-01-02T10:30',reason:'Interview'});assert(calls.some(x=>x.p_action==='save_candidate'&&x.p_data.interview_at==='2027-01-02T10:30+05:30'));
+await go('recruitment-redact:ORG:V:C',s,h);await assert.rejects(()=>modal.cb({confirmed:false}),/Confirmation/);await modal.cb({confirmed:true,reason:'Retention'});assert(calls.some(x=>x.p_action==='redact_candidate'&&x.p_data.confirmed));
+await assert.rejects(()=>go('recruitment-open:OTHER',s,h),/access required/);s.data.me.role='hr';await assert.rejects(()=>go('recruitment-open:ORG',s,h),/access required/);
+s.org=null;s.data={regional:false};await go('recruitment-open:ORG',s,h);assert(calls.at(-1).p_data.developer);s.data.regional=true;await assert.rejects(()=>go('recruitment-open:ORG',s,h),/access required/);
+console.log('PASS: recruitment gate/card, vacancy and candidate actions, IST interview, explicit redaction and scoped Master/owner entry');

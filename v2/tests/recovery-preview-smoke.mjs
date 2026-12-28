@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-import {BACKUP_TABLES,BACKUP_TABLES_V2,BACKUP_TABLES_V3,encryptBackup,decryptBackup,recoveryPreview,developerBackupAction} from '../developer-backup.js';
+import {BACKUP_TABLES,BACKUP_TABLES_V2,BACKUP_TABLES_V3,BACKUP_TABLES_V4,encryptBackup,decryptBackup,recoveryPreview,developerBackupAction} from '../developer-backup.js';
 const org='test-company',code='IN-SYNTH',member='staff',branch='main',target={id:org,code,name:'Synthetic'};
 const tables=Object.fromEntries(BACKUP_TABLES.map(k=>[k,[]])),add=(k,...rows)=>tables[k].push(...rows);
 add('public.inlist_v2_organizations',{id:org,code});
@@ -50,3 +50,14 @@ const d3=await decryptBackup(await encryptBackup(v3,password),password);assert.d
 d3.tables['inlist_v2_private.support_ticket_replies'][0].ticket_id='foreign';
 assert.ok(recoveryPreview(d3,target).issues.some(x=>x.label.includes('support_ticket_replies')));
 console.log('PASS: V3 manifest includes all five business center tables, missing ticket reference blocks preview');
+
+const v4=structuredClone(v3);v4.version=4;
+for(const k of BACKUP_TABLES_V4)if(!v4.tables[k]){v4.tables[k]=[];v4.row_counts[k]=0;}
+v4.tables['inlist_v2_private.recruitment_vacancies']=[{id:'job',org_id:org,branch_id:branch}];
+v4.tables['inlist_v2_private.recruitment_candidates']=[{id:'candidate',org_id:org,vacancy_id:'job'}];
+v4.tables['inlist_v2_private.branch_transfers']=[{id:'transfer',org_id:org,member_id:member,from_branch:branch,to_branch:branch}];
+for(const [k,v] of Object.entries(v4.tables))v4.row_counts[k]=v.length;
+assert.equal(BACKUP_TABLES_V4.length,50);assert.ok(!BACKUP_TABLES_V4.includes('inlist_v2_private.employee_feedback'));
+const d4=await decryptBackup(await encryptBackup(v4,password),password);assert.deepEqual(recoveryPreview(d4,target).issues,[]);
+d4.tables['inlist_v2_private.recruitment_candidates'][0].vacancy_id='foreign';assert.ok(recoveryPreview(d4,target).issues.some(x=>x.label.includes('recruitment_candidates')));
+console.log('PASS: V4 50-table manifest, reference checks and confidential feedback exclusion');

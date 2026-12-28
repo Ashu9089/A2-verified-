@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {smartRosterAction,smartRosterButton,clearSmartRoster,nextFullMonth,smartRosterConfig} from '../smart-roster.js';
+const dates=nextFullMonth('2026-12-28');assert.deepEqual(dates,{from:'2027-01-01',through:'2027-01-31'});
+const current=nextFullMonth(),s={org:'org',data:{me:{id:'actor',role:'owner',enabled:true},org:{features:['roster'],calendar_features:['roster']},branches:[{id:'branch',code:'MAIN',name:'Main'}]},dataState:{}};
+let modal,calls=[],reloaded=false;
+const preview={eligible_staff:4,coverage:[{date:current.from,shift:'Night',target:2,existing:0,suggested:1,gap:1}],plan:[{date:current.from,employee_code:'001',name:'QA <staff>',shift:'Night',start_at:current.from+'T20:00:00+05:30',end_at:current.from+'T23:00:00+05:30'}],preview_hash:'test-hash'};
+const h={modal:(title,html,cb)=>modal={title,html,cb},reload:async()=>{reloaded=true},api:{rpc:async(n,p)=>{calls.push(p);return p.p_action==='preview'?preview:{saved:1,published:false}}}};
+assert.match(smartRosterButton(s),/Smart roster/);assert.equal(smartRosterButton(s,false),'');
+await smartRosterAction('smart-roster-open',s,h);assert.match(modal.html,/31 future dates/);
+const config={...current,branch_id:'branch',department:'Nursing',designation:'Nurse',place:'ICU',night:2};
+assert.throws(()=>smartRosterConfig({...config,night:50}),/600/);
+await modal.cb(config);assert.match(modal.html,/remaining uncovered staffing slots/);assert.match(modal.html,/QA &lt;staff&gt;/);assert.match(modal.html,/Nothing saved yet/);assert.equal(calls.length,1);
+await assert.rejects(()=>modal.cb({confirmed:false}),/confirm/);await modal.cb({confirmed:true,published:false});assert.equal(calls.at(-1).p_action,'save');assert.equal(calls.at(-1).p_data.preview_hash,'test-hash');assert.equal(calls.at(-1).p_data.published,false);assert.equal(reloaded,true);
+clearSmartRoster(s);s.data.me.role='employee';assert.equal(smartRosterButton(s),'');await assert.rejects(()=>smartRosterAction('smart-roster-open',s,h),/permission/);console.log('PASS: full-month defaults, coverage preview, confirmation, draft save, role gate');

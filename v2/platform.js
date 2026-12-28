@@ -57,6 +57,7 @@ export function platformCatalog(o){
  ]],
  ['Lifecycle & subscription','▦',[
   policy('plan'),policy('expires_on'),
+  c('Workforce module permissions','Enable recruitment, branch transfer, employee feedback and smart roster.','hr-extensions:'+id),
   c('Subscription & Billing Center','New billing defaults FREE; paid invoice and report-download gate are optional.','billing-open:'+id),
   c('Activate / restore company','Re-enable a company from inactive, suspended or Trash.','platform-state:'+id+':active'),
   c('Deactivate company','Temporarily disable company sign-ins without deleting history.','platform-state:'+id+':inactive'),

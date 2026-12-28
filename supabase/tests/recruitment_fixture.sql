@@ -1,0 +1,31 @@
+do $qa$
+declare o uuid:=gen_random_uuid();o2 uuid:=gen_random_uuid();b uuid:=gen_random_uuid();uid uuid;dev uuid;emp uuid;
+ v uuid;c uuid;r jsonb;deny boolean;vr text;cr text;
+begin
+ select id into uid from auth.users where email='owner@example.invalid';
+ select id into dev from auth.users where email='master@example.invalid';
+ select id into emp from auth.users where email='emp@example.invalid';
+ insert into public.inlist_v2_organizations(id,active,features,role_permissions) values(o,true,'{}','{}'),(o2,true,'{}','{}');
+ insert into public.inlist_v2_branches(id,org_id,name) values(b,o,'Main');
+ insert into public.inlist_v2_members(id,org_id,employee_code,email,name,role,enabled,auth_id) values(gen_random_uuid(),o,'OWN','owner@example.invalid','Owner','owner',true,uid),(gen_random_uuid(),o,'EMP','emp@example.invalid','Employee','employee',true,emp);
+ perform set_config('request.jwt.claim.sub',uid::text,true);
+ deny=false;begin perform public.inlist_v2_recruitment(o,'vacancies','{}'); exception when others then deny=true;end;if not deny then raise exception 'default gate failed';end if;
+ insert into inlist_v2_private.hr_extension_permissions(org_id,recruitment) values(o,true),(o2,true);
+ r=public.inlist_v2_recruitment(o,'save_vacancy',jsonb_build_object('title','Nurse','department','Nursing','openings',1,'state','open','branch_id',b,'reason','QA vacancy'));v=(r->>'id')::uuid;
+ r=public.inlist_v2_recruitment(o,'vacancy',jsonb_build_object('vacancy_id',v));vr=r->>'version';
+ r=public.inlist_v2_recruitment(o,'save_candidate',jsonb_build_object('vacancy_id',v,'name','QA Person','contact','qa@example.invalid','state','interview','interview_at','2027-01-02T10:30+05:30','reason','QA candidate'));c=(r->>'id')::uuid;
+ r=public.inlist_v2_recruitment(o,'candidate',jsonb_build_object('vacancy_id',v,'candidate_id',c));cr=r->>'version';
+ deny=false;begin perform public.inlist_v2_recruitment(o,'save_candidate',jsonb_build_object('vacancy_id',v,'candidate_id',c,'name','QA Person','state','selected','version','stale','reason','QA stale'));exception when others then deny=true;end;if not deny then raise exception 'stale write accepted';end if;
+ perform public.inlist_v2_recruitment(o,'save_candidate',jsonb_build_object('vacancy_id',v,'candidate_id',c,'name','QA Person','state','joined','actual_joining',current_date,'version',cr,'reason','QA joined'));
+ deny=false;begin perform public.inlist_v2_recruitment(o,'save_candidate',jsonb_build_object('vacancy_id',v,'name','Second Join','state','joined','actual_joining',current_date,'reason','QA capacity'));exception when others then deny=true;end;if not deny then raise exception 'capacity exceeded';end if;
+ r=public.inlist_v2_recruitment(o,'candidate',jsonb_build_object('vacancy_id',v,'candidate_id',c));cr=r->>'version';
+ perform public.inlist_v2_recruitment(o,'redact_candidate',jsonb_build_object('vacancy_id',v,'candidate_id',c,'version',cr,'confirmed',true,'reason','QA retention'));
+ if not exists(select from inlist_v2_private.recruitment_candidates where id=c and name='Redacted candidate' and contact='' and notes='' and stage='joined') then raise exception 'redaction failed';end if;
+ if (select count(*) from public.inlist_v2_members where org_id=o)<>2 then raise exception 'unexpected staff changes';end if;
+ deny=false;begin perform public.inlist_v2_recruitment(o2,'vacancies','{}');exception when others then deny=true;end;if not deny then raise exception 'cross company';end if;
+ perform set_config('request.jwt.claim.sub',emp::text,true);deny=false;begin perform public.inlist_v2_recruitment(o,'vacancies','{}');exception when others then deny=true;end;if not deny then raise exception 'employee access';end if;
+ perform set_config('request.jwt.claim.sub',dev::text,true);r=public.inlist_v2_recruitment(o,'vacancies','{"developer":true}');if jsonb_array_length(r->'rows')<>1 then raise exception 'master scope';end if;
+ update inlist_v2_private.hr_extension_permissions set recruitment=false where org_id=o;deny=false;begin perform public.inlist_v2_recruitment(o,'vacancies','{"developer":true}');exception when others then deny=true;end;if not deny then raise exception 'master gate bypass';end if;
+ if has_table_privilege('authenticated','inlist_v2_private.recruitment_candidates','select') or has_function_privilege('anon','public.inlist_v2_recruitment(uuid,text,jsonb)','execute') then raise exception 'direct access';end if;
+end $qa$;
+select 'PASS: recruitment gate, tenant/owner scopes, vacancy/candidate, interview and joining, stale write, capacity, redaction and no staff creation' result;
