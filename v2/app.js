@@ -1,3 +1,4 @@
+import {clearEmployeeImport} from './employee-import.js';
 import {developerBackupAction} from './developer-backup.js';
 import {developerNotificationAction} from './developer-notifications.js';
 import {developerAppointmentAction} from './developer-appointments.js';
@@ -101,7 +102,7 @@ window.addEventListener('inlist-maintenance',()=>{checkService(true,true).catch(
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){if(connectionIssue)retryService().catch(()=>{});else checkService().catch(()=>{});}});
 setInterval(()=>{if(!document.hidden&&navigator.onLine!==false){if(connectionIssue||!ctx&&API.currentSession())retryService().catch(()=>{});else if(ctx)checkService().catch(()=>{});}},15000);
 export const state={get data(){return snap},get ctx(){return ctx},get org(){return org},get page(){return page},get thread(){return thread},set thread(v){thread=v},get filter(){return filter},set filter(v){filter=v},get month(){return month},set month(v){month=v},dataState};
-dialog.addEventListener('close',()=>{clearRosterImport(state);clearAppointmentTransient(state)});
+dialog.addEventListener('close',()=>{clearRosterImport(state);clearAppointmentTransient(state);clearEmployeeImport(state)});
 export function modal(title,html,cb){dialog.innerHTML='<div class="modal-body"><div class="modal-head"><h2>'+E(title)+'</h2><button data-act="close-dialog" aria-label="Close">×</button></div>'+html+'</div>';if(!dialog.open)dialog.showModal();const f=$('#modal-form',dialog);if(f&&cb)f.onsubmit=async e=>{e.preventDefault();const submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{const result=await cb(values(f),f);if(result!==false){dialog.close();await reload();toast('Saved successfully');}}catch(err){toast(err.message,true)}finally{if(submit)submit.disabled=false}};}
 export async function run(name,data={},message='Saved successfully',refresh=true){const result=await API.action(name,org,data);if(refresh)await reload();if(message)toast(message);return result}
 export async function reload(){uiEpoch++;delete dataState.apptHome;const oid=org,context=ctx;const loaded=await API.snapshot(oid);if(oid!==org||ctx!==context||activeWindow())return;if(oid&&loaded.me?.role==='owner'){try{loaded.overview=await loadDashboardOverview(API,oid)}catch(e){console.warn('Overview unavailable',e.message)}}if(oid!==org||ctx!==context||activeWindow())return;snap=loaded;if(org===null&&dataState.companyDetail){dataState.companyDetail=await loadDeveloperCompany(API,dataState.companyDetail.company.id)}invalidateCalendars(state);renderApp();}
@@ -138,7 +139,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  if(act==='service-marquee-pause'){marqueePaused=!marqueePaused;updateBanner();return}
  if(activeWindow()||navigator.onLine===false||connectionIssue)return;
  if(act==='install-app'){if(installEvent){await installEvent.prompt();await installEvent.userChoice;installEvent=null;}else{modal('Install IN-LIST','<div class="stack"><p>Android / Chrome or Edge: open the browser menu and select <strong>Install app</strong> or <strong>Add to Home screen</strong>.</p><p>iPhone / Safari: tap Share, then Add to Home Screen.</p><p class="muted">Use the HTTPS website. Attendance, salary and document sync require an internet connection.</p></div>');}return}
- if(act==='close-dialog'){clearRosterImport(state);dialog.close();return}
+ if(act==='close-dialog'){clearRosterImport(state);clearEmployeeImport(state);dialog.close();return}
  if(act.startsWith('auth-')){const m=act.slice(5);renderAuth(m==='developer'?'login':m);return}
  if(act==='resend'){b.disabled=true;await API.resend(authEmail);toast('Verification email requested');return}
  if(act==='logout'){await stopSharing();await API.logout();for(const k of Object.keys(dataState))delete dataState[k];ctx=null;snap=null;org=null;resetService();renderAuth('login');return}
