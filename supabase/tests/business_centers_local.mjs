@@ -1,0 +1,12 @@
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+import {readFileSync} from 'node:fs';
+const d=new PGlite();
+await d.exec(readFileSync(new URL('./business_centers_fixture_schema.sql',import.meta.url),'utf8'));
+const root=new URL('../migrations/',import.meta.url);
+for(const n of ['20261228230000_subscription_billing.sql','20261228232400_support_tickets.sql'])await d.exec(readFileSync(new URL(n,root),'utf8'));
+const f=readFileSync(new URL('./billing_fixture.sql',import.meta.url),'utf8');
+await d.exec('begin;'+f.slice(f.indexOf('insert into auth.users')));
+console.log('PASS isolated PGlite billing SQL: defaults, permission, expiry gate, existing blocked report, invoice and payment, history. Fixture snapshot stub only.');
+await d.exec(readFileSync(new URL('./support_tickets_fixture.sql',import.meta.url),'utf8'));
+console.log('PASS isolated PGlite support ticket SQL: tenant/peer/role scope, progress, screenshot validation, reopen, no direct grants.');
+await d.close();

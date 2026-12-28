@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {billingAction as action} from '../subscription-billing.js';
+let modal,calls=[];const s={org:null,data:{regional:false},ctx:{developer_master:true}};
+const x={company:'QA <Hospital>',company_code:'QA',billing_mode:'free',legacy_plan:'paid',expires_on:null,staff_count:3,rate_per_staff:0,gate_reports:false,report_export_mode:'feature',today_ist:'2026-12-28',invoices:[]};
+const h={modal:(title,html,cb)=>modal={title,html,cb},api:{rpc:async(n,p)=>{assert.equal(n,'billing');calls.push(p);if(p.p_action==='get')return x;if(p.p_action==='settings')Object.assign(x,p.p_data);return {ok:true};}}};
+await action('billing-open:ORG',s,h);assert.match(modal.html,/QA &lt;Hospital&gt;/);assert.doesNotMatch(modal.html,/Generate monthly invoice/);
+await action('billing-settings:ORG',s,h);await assert.rejects(()=>modal.cb({confirmed:false}),/Confirm/);
+await modal.cb({confirmed:true,billing_mode:'paid',rate_per_staff:40,expires_on:'2027-01-31',gate_reports:true,reason:'QA approved'});
+assert.match(modal.html,/Generate monthly invoice/);
+await action('billing-invoice:ORG',s,h);await modal.cb({confirmed:true,month:'2026-12',due_on:'2026-12-31',reason:'QA invoice'});
+assert.deepEqual(calls.find(p=>p.p_action==='invoice').p_data.expected_staff_count,3);assert.equal(calls.find(p=>p.p_action==='invoice').p_data.expected_rate,40);
+s.ctx.developer_master=false;await assert.rejects(()=>action('billing-open:ORG',s,h),/Master Developer/);
+console.log('PASS: master-only billing UI, free initial status, confirmed opt-in and quoted invoice amount');

@@ -57,6 +57,7 @@ export function platformCatalog(o){
  ]],
  ['Lifecycle & subscription','▦',[
   policy('plan'),policy('expires_on'),
+  c('Subscription & Billing Center','New billing defaults FREE; paid invoice and report-download gate are optional.','billing-open:'+id),
   c('Activate / restore company','Re-enable a company from inactive, suspended or Trash.','platform-state:'+id+':active'),
   c('Deactivate company','Temporarily disable company sign-ins without deleting history.','platform-state:'+id+':inactive'),
   c('Suspend company','Put the workspace in suspended status.','platform-state:'+id+':suspended'),
@@ -67,6 +68,7 @@ export function platformCatalog(o){
  ['Staff management & security','♙',[
   staff('all'),staff('active'),staff('inactive'),staff('suspended'),staff('invited'),
   c('Staff Trash / Restore','Master Developer only. Restore removed employees without deleting history.','dev-staff-trash-list:'+id),
+  c('Employee Onboarding & Exit','Joining, checklist, exit, manual settlement and reporting manager handover.','lifecycle-open:'+id),
   c('Invite employee / HR / Admin','Create staff membership with a verified-email invitation.','platform-invite:'+id),
   staff('no_manager'),staff('no_branch'),staff('locked'),staff('profile'),staff('permissions'),staff('reset'),staff('support'),staff('audit')
  ]],
@@ -86,6 +88,7 @@ export function platformCatalog(o){
   c('Profile and document reviews','Review employee profile changes and uploaded records.','review-list:'+id),
   c('Branding & approval PDF','Manage company logo, authorized signature and approval PDF controls.','dev-brand:'+id),
   c('Chat moderation','Review audited conversation records and restore eligible messages.','control-chats:'+id),
+  c('Support Ticket Center','Private company tickets, screenshots, progress and replies.','support-open:'+id),
   c('Notification management','Master-only permanent removal of selected owner and staff alerts.','dev-notice-list:'+id),
   c('Workflow email permission','Allow workflow notification emails only to verified staff and with developer permission. In-app alerts and login emails are separate.','platform-workflow-email:'+id,o.developer_workflow_email_enabled?'ON':'OFF'),policy('owner_request_email'),c('Company WhatsApp support visibility','Show or hide support contact for the company.','control-support:'+id),
   c('Email delivery status','Check queue, sent and failed email statuses.','platform-email:'+id),

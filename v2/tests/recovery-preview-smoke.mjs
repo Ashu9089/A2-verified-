@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-import {BACKUP_TABLES,BACKUP_TABLES_V2,encryptBackup,decryptBackup,recoveryPreview,developerBackupAction} from '../developer-backup.js';
+import {BACKUP_TABLES,BACKUP_TABLES_V2,BACKUP_TABLES_V3,encryptBackup,decryptBackup,recoveryPreview,developerBackupAction} from '../developer-backup.js';
 const org='test-company',code='IN-SYNTH',member='staff',branch='main',target={id:org,code,name:'Synthetic'};
 const tables=Object.fromEntries(BACKUP_TABLES.map(k=>[k,[]])),add=(k,...rows)=>tables[k].push(...rows);
 add('public.inlist_v2_organizations',{id:org,code});
@@ -38,3 +38,15 @@ console.log('PASS recovery preview: encrypted synthetic chain; wrong ID/code, mi
 const v2=structuredClone(data);v2.version=2;v2.tables['inlist_v2_private.duty_shortage_rules']=[{id:'rule',org_id:org,branch_id:branch,manager_id:member}];v2.row_counts['inlist_v2_private.duty_shortage_rules']=1;
 assert.equal(BACKUP_TABLES_V2.length,41);const d2=await decryptBackup(await encryptBackup(v2,password),password);assert.equal(d2.version,2);assert.deepEqual(recoveryPreview(d2,target).issues,[]);
 d2.tables['inlist_v2_private.duty_shortage_rules'][0].branch_id='other';assert.ok(recoveryPreview(d2,target).issues.some(x=>x.label.includes('duty_shortage_rules')));console.log('PASS: prior V1 and new V2 manifest with staffing rule references');
+
+const v3=structuredClone(v2);v3.version=3;
+for(const k of BACKUP_TABLES_V3)if(!v3.tables[k]){v3.tables[k]=[];v3.row_counts[k]=0;}
+v3.tables['inlist_v2_private.staff_lifecycle']=[{org_id:org,member_id:member}];
+v3.tables['inlist_v2_private.support_tickets']=[{id:'ticket',org_id:org,member_id:member}];
+v3.tables['inlist_v2_private.support_ticket_replies']=[{id:'reply',org_id:org,ticket_id:'ticket'}];
+for(const [k,v] of Object.entries(v3.tables))v3.row_counts[k]=v.length;
+assert.equal(BACKUP_TABLES_V3.length,46);
+const d3=await decryptBackup(await encryptBackup(v3,password),password);assert.deepEqual(recoveryPreview(d3,target).issues,[]);
+d3.tables['inlist_v2_private.support_ticket_replies'][0].ticket_id='foreign';
+assert.ok(recoveryPreview(d3,target).issues.some(x=>x.label.includes('support_ticket_replies')));
+console.log('PASS: V3 manifest includes all five business center tables, missing ticket reference blocks preview');
