@@ -84,6 +84,7 @@ export function platformCatalog(o){
   c('Profile and document reviews','Review employee profile changes and uploaded records.','review-list:'+id),
   c('Branding & approval PDF','Manage company logo, authorized signature and approval PDF controls.','dev-brand:'+id),
   c('Chat moderation','Review audited conversation records and restore eligible messages.','control-chats:'+id),
+  c('Notification management','Master-only permanent removal of selected owner and staff alerts.','dev-notice-list:'+id),
   c('Workflow email permission','Allow workflow notification emails only to verified staff and with developer permission. In-app alerts and login emails are separate.','platform-workflow-email:'+id,o.developer_workflow_email_enabled?'ON':'OFF'),policy('owner_request_email'),c('Company WhatsApp support visibility','Show or hide support contact for the company.','control-support:'+id),
   c('Email delivery status','Check queue, sent and failed email statuses.','platform-email:'+id),
   c('Create configuration backup','Back up company configuration without altering staff history.','dev-backup-create:'+id),
