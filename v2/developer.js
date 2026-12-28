@@ -1,3 +1,4 @@
+import {staffTrashAction} from './staff-trash.js';
 import {regionalAllows} from './regional.js';
 import * as U from './ui.js';
 const {E,btn,field,select,textarea,check,pill,table,form,fmt,title,today,time}=U;
@@ -24,6 +25,7 @@ export function companyProfileCard(detail){
  '<div class="dev-quick-row">'+btn('All staff · '+c.total,'control-staff:'+o.id,'primary')+btn('Branch creation lock','platform-branch-gate:'+o.id)+btn('Set company city','regional-city:'+o.id)+btn('Audit log','dev-audit:'+o.id)+btn('Delete / restore company','control-status:'+o.id)+'</div></section>';
 }
 export async function developerAction(act,s,h){
+ if(await staffTrashAction(act,s,h))return true;
  const {modal,api}=h,[cmd,id,arg]=act.split(':');const rb=(label,target,cls='')=>regionalAllows(s,target)?btn(label,target,cls):'';const oid=s.dataState.controlOrg||s.dataState.companyDetail?.company.id;
  if(!['dev-company-profile','dev-branch-profile','dev-staff-profile','dev-staff-detail','dev-staff-permissions','dev-reset','dev-audit','dev-staff-audit','dev-attendance','dev-punch-edit'].includes(cmd))return false;
  if(s.org!==null)throw Error('Developer required');
@@ -46,7 +48,7 @@ export async function developerAction(act,s,h){
   if(cmd==='dev-staff-detail'){
    modal(m.name+' · '+m.employee_code,'<div class="dev-person-hero"><span class="company-avatar">'+E(m.name.slice(0,2).toUpperCase())+'</span><div><h2>'+E(m.name)+'</h2><p>'+E(m.employee_code)+' · '+E(m.designation||'Staff')+'</p>'+pill(m.role)+pill(status)+pill(m.joined?'joined':'invited')+'</div></div>'+
     details([['Email',m.email],['Phone',m.phone||'—'],['Department',m.department||'—'],['Designation',m.designation||'—'],['Branch',branch?branch.code+' · '+branch.name:'Unassigned'],['Reporting manager',manager?manager.name+' · '+manager.employee_code:'None'],['Address',m.personal_details?.address||'—'],['Emergency contact',m.personal_details?.emergency_contact||'—'],['Created',fmt(m.created_at)],['Locked fields',m.developer_locked_fields.length],['Attendance punches',p.counts.punches],['Roster days',p.counts.roster],['Requests',p.counts.requests],['Documents',p.counts.documents]])+lockedNotice(m)+
-    '<h3>Account controls</h3>'+actions(rb('Edit profile, status & locks','dev-staff-profile:'+id,'primary'),rb('Digital identity card','idcard-view:'+oid+':'+id,'primary'),rb('Profile photo','photo-view:staff:'+oid+':'+id),rb('Edit salary','pay-edit:'+oid+':'+id),rb('Payslip permission','pay-access:'+oid+':'+id),rb('Appointment Letters','dev-appointment-list:'+oid+':'+id),rb('Notifications','dev-notice-list:'+oid+':'+id),rb('Individual permissions','dev-staff-permissions:'+id),rb('Company creation permission','registration-grant:'+encodeURIComponent(m.email)),rb('Reset password by email','dev-reset:'+id),rb('WhatsApp support','dev-staff-support:'+id),rb('Audit history','dev-staff-audit:'+id))+
+    '<h3>Account controls</h3>'+actions(rb('Edit profile, status & locks','dev-staff-profile:'+id,'primary'),rb('Digital identity card','idcard-view:'+oid+':'+id,'primary'),rb('Profile photo','photo-view:staff:'+oid+':'+id),rb('Edit salary','pay-edit:'+oid+':'+id),rb('Payslip permission','pay-access:'+oid+':'+id),rb('Appointment Letters','dev-appointment-list:'+oid+':'+id),rb('Notifications','dev-notice-list:'+oid+':'+id),rb('Individual permissions','dev-staff-permissions:'+id),rb('Company creation permission','registration-grant:'+encodeURIComponent(m.email)),rb('Reset password by email','dev-reset:'+id),rb('WhatsApp support','dev-staff-support:'+id),rb('Audit history','dev-staff-audit:'+id),!s.data.regional&&m.role!=='owner'&&!m.staff_trashed_at?btn('Delete to Trash','dev-staff-trash:'+oid+':'+id,'danger'):'')+
     '<h3>Workforce records</h3>'+actions(rb('Attendance & roster','dev-attendance:'+id,'primary'),rb('Add missed punch','control-punch:'+id),m.role!=='owner'?rb('Assign / edit roster','control-roster:'+id):'',rb('Attendance report','dev-report:attendance:'+id),rb('Roster report','dev-report:roster:'+id),rb('Leave report','dev-report:leave:'+id),rb('Overtime','dev-report:overtime:'+id))+'<div class="dev-quick-row">'+rb('← Staff directory','control-staff:'+oid)+'</div>');
    return true;
   }

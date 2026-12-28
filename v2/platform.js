@@ -66,6 +66,7 @@ export function platformCatalog(o){
  ]],
  ['Staff management & security','♙',[
   staff('all'),staff('active'),staff('inactive'),staff('suspended'),staff('invited'),
+  c('Staff Trash / Restore','Master Developer only. Restore removed employees without deleting history.','dev-staff-trash-list:'+id),
   c('Invite employee / HR / Admin','Create staff membership with a verified-email invitation.','platform-invite:'+id),
   staff('no_manager'),staff('no_branch'),staff('locked'),staff('profile'),staff('permissions'),staff('reset'),staff('support'),staff('audit')
  ]],
