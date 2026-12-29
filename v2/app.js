@@ -110,7 +110,7 @@ export const state={get data(){return snap},get ctx(){return ctx},get org(){retu
 dialog.addEventListener('close',()=>{clearBusinessCenters();clearRosterImport(state);clearAppointmentTransient(state);clearEmployeeImport(state)});
 export function modal(title,html,cb){dialog.innerHTML='<div class="modal-body"><div class="modal-head"><h2>'+E(title)+'</h2><button data-act="close-dialog" aria-label="Close">×</button></div>'+html+'</div>';if(!dialog.open)dialog.showModal();const f=$('#modal-form',dialog);if(f&&cb)f.onsubmit=async e=>{e.preventDefault();const submit=f.querySelector('[type=submit]');if(submit)submit.disabled=true;try{const result=await cb(values(f),f);if(result!==false){dialog.close();await reload();toast('Saved successfully');}}catch(err){toast(err.message,true)}finally{if(submit)submit.disabled=false}};}
 export async function run(name,data={},message='Saved successfully',refresh=true){const result=await API.action(name,org,data);if(refresh)await reload();if(message)toast(message);return result}
-export async function reload(){uiEpoch++;delete dataState.apptHome;const oid=org,context=ctx;const loaded=await API.snapshot(oid);if(oid!==org||ctx!==context||activeWindow())return;if(oid&&loaded.me?.role==='owner'){try{loaded.overview=await loadDashboardOverview(API,oid)}catch(e){console.warn('Overview unavailable',e.message)}}if(oid!==org||ctx!==context||activeWindow())return;if(page==='dashboard'&&shortageVisible({org:oid,data:loaded})){try{loaded.shortages=await loadDutyShortage(API,oid)}catch{loaded.shortages=null}}if(oid!==org||ctx!==context||activeWindow())return;snap=loaded;if(org===null&&dataState.companyDetail){dataState.companyDetail=await loadDeveloperCompany(API,dataState.companyDetail.company.id)}invalidateCalendars(state);renderApp();}
+export async function reload(){uiEpoch++;delete dataState.apptHome;const oid=org,context=ctx;const loaded=await API.snapshot(oid);if(oid!==org||ctx!==context||activeWindow())return;if(oid&&loaded.me?.role==='owner'){try{loaded.overview=await loadDashboardOverview(API,oid)}catch(e){console.warn('Overview unavailable',e.message)}}if(oid!==org||ctx!==context||activeWindow())return;if(page==='dashboard'&&shortageVisible({org:oid,data:loaded,dataState})){try{loaded.shortages=await loadDutyShortage(API,oid)}catch{loaded.shortages=null}}if(oid!==org||ctx!==context||activeWindow())return;snap=loaded;if(org===null&&dataState.companyDetail){dataState.companyDetail=await loadDeveloperCompany(API,dataState.companyDetail.company.id)}invalidateCalendars(state);renderApp();}
 export async function go(next){if(next==='appointments'&&page!==next)delete dataState.apptHome;if(next==='payroll'&&page!==next)delete dataState.payHome;if(next==='profile'&&page!==next)delete dataState.dashboardDetails;delete dataState.profilePics;if(next==='notifications'&&page!==next)delete dataState.inbox;page=next;filter='';delete dataState.tablePages;thread=null;renderApp();window.scrollTo({top:0});}
 function authShell(html){app.innerHTML='<div class="auth-layout"><aside class="auth-visual">'+brand()+'<div><h1>Workforce management, simplified.</h1><p>One secure workspace for attendance, rosters, leave, payroll and your people.</p><div class="auth-pills"><span>Biometric ready</span><span>Role-based access</span><span>Verified email</span></div></div><footer class="small">IN-LIST • Secure workforce portal</footer></aside><main class="auth-main">'+html+'<div class="row center">'+installBtn()+'</div></main></div>'}
 function renderAuth(mode=authMode){authMode=mode;const back=btn('Back to sign in','auth-login');let h='',body='',submit='';
@@ -135,7 +135,7 @@ async function loadContext(autoMaintenance=true){clearHRExtensionFlags(state);cl
 function renderPicker(){app.innerHTML='<header class="topbar">'+brand()+'<div class="spacer"></div><span class="desktop-only">'+E(ctx.email)+'</span>'+installBtn()+btn('Sign out','logout')+'</header><main class="org-picker"><div class="topline"><div><h1>Choose your workspace</h1><p class="subtitle">Your verified email controls your access.</p></div>'+registrationButton(ctx)+'</div><div class="stack">'+(ctx.developer?'<div class="card row space"><div><h2>'+E(ctx.developer_regional&&!ctx.developer_master?'Regional Developer Console':'Master Developer Console')+'</h2><p class="muted">'+E(ctx.developer_regional&&!ctx.developer_master?'Assigned cities, companies and features':'Platform, limits, features and subscriptions')+'</p></div>'+btn('Open console','open-dev','primary')+'</div>':'')+ctx.memberships.map(m=>'<div class="card row space"><div><h2>'+E(m.organization)+'</h2><p class="muted">'+E(m.code)+' · '+E(title(m.role))+'</p>'+maintenanceBadge(maintenanceFor(m.org_id))+'</div>'+btn(maintenanceFor(m.org_id)?'View maintenance':'Open workspace','open-org:'+m.org_id,'primary')+'</div>').join('')+ctx.invitations.map(i=>'<div class="card row space"><div><h2>'+E(i.organization)+'</h2><p class="muted">Invitation · '+E(title(i.role))+'</p></div>'+btn('Join organization','join:'+i.org_id,'primary')+'</div>').join('')+(!ctx.memberships.length&&!ctx.invitations.length&&!ctx.developer?empty(registrationEmptyText(ctx)): '')+'</div></main>'}
 function renderApp(){uiEpoch++;if(!snap)return renderPicker();const dev=org===null, nav=navFor(snap,dev);if(!nav.some(n=>n[0]===page))page=nav[0][0];const me=snap.me,info=snap.org;const unseen=snap.notification_unread??(snap.notifications?.filter(n=>!n.read_at).length||0);const mobile=dev?nav.slice(0,4):['dashboard','attendance','roster','notifications','more'].map(id=>nav.find(n=>n[0]===id)).filter(Boolean);app.innerHTML='<header class="topbar"><button class="btn menu-btn" data-act="menu" aria-label="Open menu">☰</button>'+brand()+'<div class="orghead">'+E(dev?(snap.regional?'Regional Developer':'Master Developer'):info.name)+'<small>'+E(dev?(snap.regional?'Assigned company access':'Platform administration'):info.code+' · '+title(me.role))+'</small></div><div class="spacer"></div><div class="topdate desktop-only">'+E(new Date().toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata',weekday:'short',day:'numeric',month:'short',year:'numeric'}))+'</div>'+(!dev?btn('🔔'+(unseen?' '+unseen:''),'nav:notifications'):'')+'<button class="btn" data-act="workspaces" aria-label="Switch workspace">↔ <span class="desktop-only">Workspace</span></button><button class="btn" data-act="logout" aria-label="Sign out">↪</button></header><div class="overlay" data-act="menu"></div><aside class="side"><div class="nav-caption">'+E(dev?'Platform':'Workspace · '+title(me.role))+'</div>'+nav.map(([id,label,icon])=>'<button class="navitem '+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span class="navicon">'+E(icon)+'</span>'+E(label)+(id==='notifications'&&unseen?'<span class="count">'+unseen+'</span>':'')+'</button>').join('')+'<div class="spacer"></div><div class="nav-caption">IN-LIST V2 · Connected</div></aside><main class="main" id="main">'+serviceBanner()+renderScreen(state)+'</main><nav class="mobile-bottom">'+mobile.map(([id,label,icon])=>'<button class="'+(page===id?'active':'')+'" data-act="nav:'+E(id)+'"><span>'+E(icon)+'</span>'+E(label)+'</button>').join('')+'</nav>';
  const searchBox=$('#search');if(searchBox){searchBox.value=filter;if(dev)applySearch();}
- ensureHRExtensions(state,API,patchLiveScreen);
+ ensureHRExtensions(state,API,refreshHrScreen);ensureDashboardShortage();
  if(!dev){ensureCalendar(state,API,renderApp);ensureProfilePhotos(state,API,renderApp);ensurePayrollHome(state,API,renderApp);ensureAppointmentHome(state,API,renderApp);}else ensureBiometricHealth(state,API,patchLiveScreen);
 }
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;uiEpoch++;let act=b.dataset.act;try{
@@ -205,6 +205,19 @@ function patchLiveScreen(){
  if(focused&&!active.isConnected){[...main.querySelectorAll('[data-act]')].find(n=>n.dataset.act===focused)?.focus({preventScroll:true});}
  if(main.scrollTop!==pos.main)main.scrollTop=pos.main;if(window.scrollX!==pos.x||window.scrollY!==pos.y)window.scrollTo(pos.x,pos.y);
 }
+// Fetch staffing summary only when the company module is allowed, including the initial flag load.
+function ensureDashboardShortage(){
+ if(!snap||!org||page!=='dashboard'||activeWindow())return;
+ if(!shortageVisible(state)){delete snap.shortages;return;}
+ const current=snap,oid=org,actor=snap.me.id;
+ if(current.shortages!==undefined||dataState.shortagePending===current)return;
+ dataState.shortagePending=current;
+ loadDutyShortage(API,oid).then(res=>{
+  if(snap===current&&org===oid&&snap.me.id===actor&&shortageVisible(state)){current.shortages=res;if(page==='dashboard')patchLiveScreen();}
+ }).catch(()=>{if(snap===current&&shortageVisible(state))current.shortages=null;})
+ .finally(()=>{if(dataState.shortagePending===current)delete dataState.shortagePending;});
+}
+function refreshHrScreen(){ensureDashboardShortage();patchLiveScreen();}
 async function refreshLive(){
  if(!snap||!org||activeWindow()||navigator.onLine===false||connectionIssue||dialog.open||document.hidden||polling||!['notifications','geo','dashboard','attendance','roster'].includes(page)||document.activeElement?.matches?.('input,select,textarea,[contenteditable=true]'))return;
  polling=true;const epoch=uiEpoch,oid=org,screen=page,old=snap;
@@ -222,17 +235,17 @@ async function refreshLive(){
   const incoming=await API.snapshot(oid);if(!accept())return;
   if(incoming.me?.role==='owner'){try{incoming.overview=await loadDashboardOverview(API,oid);}catch{incoming.overview=null;}}
   if(!accept())return;
-  if(screen==='dashboard'&&shortageVisible({org:oid,data:incoming})){try{incoming.shortages=await loadDutyShortage(API,oid)}catch{incoming.shortages=null}}
+  if(screen==='dashboard'&&shortageVisible({org:oid,data:incoming,dataState})){try{incoming.shortages=await loadDutyShortage(API,oid)}catch{incoming.shortages=null}}
   if(!accept())return;
   if(screen==='attendance'||screen==='roster')await fetchVisibleCalendar(state,API,screen,accept);
   if(!accept())return;
   const oldNav=navFor(old,false).map(n=>n[0]).join('|'),newNav=navFor(incoming,false).map(n=>n[0]).join('|');
   snap=incoming;
-  if(screen==='dashboard'&&JSON.stringify(old)===JSON.stringify(incoming))return;
+  if(screen==='dashboard'&&JSON.stringify(old)===JSON.stringify(incoming)){ensureHRExtensions(state,API,refreshHrScreen);ensureDashboardShortage();return;}
   // Only a role or feature permission change requires a structural full render.
   if(oldNav!==newNav||old.me?.role!==incoming.me?.role||old.org?.name!==incoming.org?.name){renderApp();return;}
   patchLiveScreen();
-  ensureCalendar(state,API,renderApp);ensureHRExtensions(state,API,patchLiveScreen);
+  ensureCalendar(state,API,renderApp);ensureHRExtensions(state,API,refreshHrScreen);ensureDashboardShortage();
  }catch{}finally{polling=false;}
 }
 setInterval(refreshLive,30000);
