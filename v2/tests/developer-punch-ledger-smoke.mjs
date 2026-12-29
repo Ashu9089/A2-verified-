@@ -25,5 +25,26 @@ await developerAction('dev-punch-edit:p1',s,h);await assert.rejects(()=>modal.cb
 await modal.cb({edit_mode:'direction_only',direction:'out',reason:'QA verified',confirmed:true});
 const edit=calls.find(x=>x.name==='developer_attendance'&&x.arg.p_action==='edit');
 assert.equal(edit.arg.p_data.version,'v1');assert(!('punch_at' in edit.arg.p_data));assert.match(modal.title,/Biometric punches/);
+// An individual extra OUT can be edited or deleted in the day card and raw list.
+const extraOut={id:'p2',punch_at:'2026-12-01T02:32:00Z',direction:'out',source:'biometric',version:'v2',work_date:date,scan_count:1};
+data.rows.push(extraOut);data.effective_rows.push(extraOut);data.voided_rows=[];
+assert.equal(punchDayRows(data,date,date)[0].review,true);
+await developerAction('dev-attendance:'+mid,s,h);
+assert.match(box.innerHTML,/dev-punch-void:p2/);assert.match(box.innerHTML,/dev-punch-edit:p2/);
+await developerAction('dev-punch-void:p2',s,h);
+assert.match(modal.title,/Delete punch/);assert.match(modal.html,/QA001/);assert.match(modal.html,/08:02:00/);
+await assert.rejects(()=>modal.cb({reason:'verified duplicate'}),/Confirm/);
+data.rows=data.rows.filter(x=>x.id!=='p2');data.effective_rows=data.effective_rows.filter(x=>x.id!=='p2');data.voided_rows=[{...extraOut,version:'trashv',reason:'verified duplicate'}];
+await modal.cb({reason:'verified duplicate',confirmed:true});
+const del=calls.find(x=>x.name==='developer_attendance'&&x.arg.p_action==='void');
+assert.deepEqual(del.arg.p_data,{member_id:mid,punch_id:'p2',version:'v2',reason:'verified duplicate',confirmed:true});
+assert.match(box.innerHTML,/Deleted punches \/ Restore/);assert.match(box.innerHTML,/dev-punch-restore:p2/);assert.doesNotMatch(box.innerHTML,/dev-punch-void:p2/);
+await developerAction('dev-punch-restore:p2',s,h);assert.match(modal.title,/Restore punch/);
+await modal.cb({reason:'verified restore',confirmed:true});
+assert.equal(calls.find(x=>x.name==='developer_attendance'&&x.arg.p_action==='restore').arg.p_data.version,'trashv');
+s.data={regional:true,regional_permissions:['attendance']};
+await developerAction('dev-attendance:'+mid,s,h);
+assert.doesNotMatch(box.innerHTML,/dev-punch-void:|dev-punch-restore:|Deleted punches/);
+await assert.rejects(()=>developerAction('dev-punch-void:p2',s,h),/Master Developer/);
 s.data={regional:true,regional_permissions:['roster']};assert(!regionalAllows(s,'dev-punch-add:'+mid));await developerAction('dev-attendance:'+mid,s,h);assert.doesNotMatch(box.innerHTML,/Add OUT|Edit punch/);assert.doesNotMatch(modal.html,/Add missing IN/);await assert.rejects(()=>developerAction('dev-punch-add:'+mid,s,h),/permission/);
 console.log('PASS: developer punch ledger, overnight calendar date, exact second, verified confirmation, refresh, regional permission');
