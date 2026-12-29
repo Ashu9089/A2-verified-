@@ -39,7 +39,7 @@ export function regionalAllows(s,act){
  if(['dev-staff-support','control-support'].includes(cmd))return regionalHas(s,'support');
  if(['dev-audit','dev-staff-audit'].includes(cmd))return regionalHas(s,'audit');
  if(cmd==='dev-attendance')return any('attendance','roster');
- if(['dev-punch-edit','control-punch'].includes(cmd))return regionalHas(s,'attendance');
+ if(['dev-punch-edit','dev-punch-add','control-punch'].includes(cmd))return regionalHas(s,'attendance');
  if(cmd==='control-roster')return regionalHas(s,'roster');
  if(['control-requests','control-override'].includes(cmd))return regionalHas(s,'approvals');
  if(cmd==='dev-report')return regionalHas(s,'reports');
