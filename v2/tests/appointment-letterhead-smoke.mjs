@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {letterHtml,letterBlocks,hasLetterhead,safeLetterheadLogo} from '../appointment-pdf.js';
+const old={reference:'QA/OLD',state:'accepted',receipt_kind:'receipt_only',payload:{company:'Legacy Company',company_address:'Old address',employee_name:'QA employee',employee_code:'QA001',position:'Nurse',terms:'Existing exact terms'}};
+const original=JSON.stringify(old);
+assert(!hasLetterhead(old));assert.doesNotMatch(letterHtml(old),/appt-letterhead-header/);assert.equal(JSON.stringify(old),original);
+const modern={...old,payload:{...old.payload,company:'Example <Company>',letterhead_version:1,letterhead_logo:'aGVsbG8=',letterhead_subtitle:'Legal <unit>',letterhead_footer:'Service & Care',letterhead_tagline:'Care for all',company_address:'Address line\nPhone: 1234\nEmail: info@example.invalid'}};
+assert(hasLetterhead(modern));const h=letterHtml(modern);assert.match(h,/appt-letterhead-header/);assert.match(h,/appt-paper-watermark/);assert.match(h,/Legal &lt;unit&gt;/);assert.match(h,/Service &amp; Care/);assert.match(h,/Care for all/);assert.match(h,/Existing exact terms/);assert.match(h,/EMPLOYEE ACKNOWLEDGMENT OF RECEIPT/);
+assert.equal(safeLetterheadLogo('https://evil.invalid/logo'), '');assert.equal(safeLetterheadLogo('abc" onerror="alert(1)'), '');
+assert.doesNotMatch(letterHtml({...modern,payload:{...modern.payload,letterhead_logo:'javascript:alert(1)'}}),/javascript:alert/);
+assert.match(letterHtml({...modern,payload:{...modern.payload,letterhead_logo:null}}),/appt-letterhead-mark/);
+assert.equal(letterBlocks(modern)[0].text,'Example <Company>');
+console.log('PASS: new company snapshot letterhead, legacy unmodified rendering, logo sanitization, fallback, receipt and terms');

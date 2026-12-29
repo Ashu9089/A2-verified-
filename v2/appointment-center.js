@@ -55,18 +55,18 @@ function openList(s,h,st){
  h.modal('Appointment Letter archive',form(field('Search employee or reference','q','search',st.listQ||'','maxlength="100"')+select('Status','status',opts,st.listStatus||'all')+'<div id="appt-list-results">Loading…</div>','Search'),async v=>{st.listQ=v.q;st.listStatus=v.status;st.listAfter=null;st.listHistory=[];await listPage(s,h,st);return false;});return listPage(s,h,st);
 }
 function draftForm(staff,letter){
- const d=letter?.payload||{},hospital=/hospital|clinic|medical/i.test(staff.company_type||'');
+ const d=letter?.payload||{},defaults=staff.letterhead_defaults||{},hospital=/hospital|clinic|medical/i.test(staff.company_type||'');
  return '<div class="notice"><strong>'+E(staff.employee_code+' · '+staff.name)+'</strong><br>Employee ID and name come from the current staff record. '+E(staff.gross?'Monthly gross is prefilled from Payroll. Editing it here changes this letter only.':'Payroll salary is not set. Enter the agreed monthly gross salary for this letter.')+'</div><div class="form-grid">'+
  field('Reference no. (blank = auto)','reference','text',letter?.reference||'','maxlength="100"')+field('Letter date','letter_date','date',d.letter_date||today(),'required')+field('Appointment / joining date','effective_date','date',d.effective_date||today(),'required')+
- field('Company / legal name','company','text',d.company||staff.company,'required maxlength="180"')+field('Company address / city','company_address','text',d.company_address||staff.city||'','maxlength="400"')+
- field('Parent / father name','parent_name','text',d.parent_name||staff.parent_name||'','maxlength="150"')+
+ field('Company / legal name','company','text',d.company||staff.company,'required maxlength="180"')+textarea('Letterhead contact details (address, phone, email, website; one per line)','company_address',d.company_address??defaults.company_address??staff.city??'','maxlength="400" rows="4"')+
+ field('Letterhead subtitle / legal unit (optional)','letterhead_subtitle','text',d.letterhead_subtitle??defaults.letterhead_subtitle??'','maxlength="180"')+field('Footer services / text (optional)','letterhead_footer','text',d.letterhead_footer??defaults.letterhead_footer??'','maxlength="100"')+field('Footer tagline (optional)','letterhead_tagline','text',d.letterhead_tagline??defaults.letterhead_tagline??'','maxlength="80"')+field('Parent / father name','parent_name','text',d.parent_name||staff.parent_name||'','maxlength="150"')+
  field('Designation / position','position','text',d.position||staff.designation||'','required maxlength="150"')+field('Department','department','text',d.department||staff.department||'','maxlength="120"')+
  field('Place of posting / branch / ward','posting','text',d.posting||staff.branch||'','required maxlength="180"')+field('Reporting manager / authority','reporting_manager','text',d.reporting_manager||staff.manager||'','maxlength="150"')+
  field('Monthly gross remuneration ₹','monthly_gross','number',d.monthly_gross??staff.gross??'','required min="1" max="100000000" step="0.01"')+
  field('Authorized signatory name','signatory_name','text',d.signatory_name||staff.signatory||'','required maxlength="120"')+field('Signatory designation','signatory_role','text',d.signatory_role||'Company Owner','required maxlength="120"')+
  field('Documents verified by','documents_verified_by','text',d.documents_verified_by||'','maxlength="150"')+field('HR representative','hr_representative','text',d.hr_representative||'','maxlength="150"')+'</div>'+
  textarea('Residential address','residential_address',d.residential_address||staff.address||'','maxlength="600"')+
- '<h3>Editable terms and conditions (sections 3–16)</h3><p class="muted small">The supplied hospital letter is the default format for hospital companies. Sections 1–2 use the date, posting and salary above. Section 17 and Employee Receipt Acknowledgment are added automatically. Review terms for your organization before issuing.</p>'+
+ '<h3>Editable terms and conditions (sections 3–16)</h3><p class="muted small">The supplied hospital letter is the default format for hospital companies. Sections 1–2 use the date, posting and salary above. Section 17 and Employee Receipt Acknowledgment are added automatically. Review terms for your organization before issuing. Company contact, legal unit and footer text from the latest new-format letter prefill future drafts. The company profile logo and letterhead text are frozen with the saved draft; edit and resave to refresh the logo before issuing.</p>'+
  textarea('Terms of appointment','terms',d.terms|| (hospital?HOSPITAL_TERMS:GENERAL_TERMS),'required maxlength="24000" rows="14"');
 }
 async function refreshAfter(s,h){delete s.dataState.apptHome;if(h.render)h.render();}
@@ -143,7 +143,7 @@ export async function appointmentAction(act,s,h){
   });return true;
  }
  if(cmd==='appt-view'){await viewLetter(s,h,id);return true;}
- if(cmd==='appt-pdf'){const l=await rpc(h.api,oid,'pdf',{id});await downloadAppointmentPdf(l);return true;}
+ if(cmd==='appt-pdf'){const l=await rpc(h.api,oid,'pdf',{id});if(s.org===oid)await downloadAppointmentPdf(l);return true;}
  if(cmd==='appt-issue'){
   if(!own)throw Error('Owner required');const l=await rpc(h.api,oid,'get',{id});
   h.modal('Issue appointment · '+l.reference,form('<div class="notice">Issue this reviewed version to '+E(l.payload.employee_name+' ('+l.payload.employee_code+')')+'. Issued terms cannot be edited; a replacement requires a new letter. Staff will draw a receipt signature before viewing the full letter when viewing permission is ON. No payment or payroll change is made.</div>'+check('Enable viewing permission for this employee now','enable_staff',false)+check('I have reviewed the complete letter, salary, posting and authorized signatory','confirmed',false,'required'),'Issue letter'),async v=>{
