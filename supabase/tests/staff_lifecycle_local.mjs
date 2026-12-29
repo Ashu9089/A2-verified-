@@ -39,8 +39,12 @@ try{
  await db.exec(fn(app,'appointment_salary'));
  await db.exec('begin;');
  await db.exec(await mig('20261229000101_staff_lifecycle.sql'));
+ await db.exec(await mig('20261229002300_hr_extension_permissions.sql'));
+ await db.exec(await mig('20261229103500_lifecycle_company_permission.sql'));
  const result=await db.exec(await source('supabase/tests/staff_lifecycle.sql'));
  console.log(result.at(-1).rows[0].result);
+ const gate=await db.exec(await source('supabase/tests/lifecycle_company_permission_local.sql'));
+ console.log(gate.at(-1).rows[0].result);
  await db.exec('rollback;');
  const clean=await db.query("select to_regclass('inlist_v2_private.staff_lifecycle') is null as rolled_back, (select count(*) from public.inlist_v2_members)=0 as no_members");
  if(!clean.rows[0].rolled_back||!clean.rows[0].no_members)throw Error('Cleanup check failed');

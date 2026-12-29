@@ -1,4 +1,5 @@
 import * as U from './ui.js';
+import {hrEnabled} from './hr-extensions.js';
 const {E,btn,card,field,select,check,textarea,form,table,pill,today,money}=U;
 const onItems={identity:'Identity documents verified',address:'Address / contact documents',qualification:'Qualification / experience documents',bank:'Bank details checked',tax:'Tax / statutory documents checked',orientation:'Induction / orientation completed',policy:'Company policies received',biometric:'Attendance / biometric setup checked'};
 const exItems={notice:'Notice / resignation reviewed',handover:'Work and duties handed over',assets:'Company property returned',documents:'Exit documents prepared',accounts:'Accounts clearance',relieving:'Relieving / experience letter recorded'};
@@ -12,7 +13,7 @@ const mask=v=>v===null||v===undefined?'Not available to this account':v===true?'
 export function lifecycleVisible(s){
  if(s.org===null)return !s.data?.regional;
  const a=s.data?.me,o=s.data?.org;
- return !!s.org&&!!a&&!a.suspended&&['owner','admin','hr'].includes(a.role)&&!(a.developer_blocked_features||[]).includes('employees')&&(a.role==='owner'||(a.developer_management_permissions??o?.role_permissions?.[a.role]??[]).includes('employees'));
+ return !!s.org&&hrEnabled(s,'staff_lifecycle')&&!!a&&!a.suspended&&['owner','admin','hr'].includes(a.role)&&!(a.developer_blocked_features||[]).includes('employees')&&(a.role==='owner'||(a.developer_management_permissions??o?.role_permissions?.[a.role]??[]).includes('employees'));
 }
 export function lifecycleCard(s,org=s.org){if(!lifecycleVisible(s)||!org)return '';return card('Employee Onboarding & Exit Center','<p class="muted">Track joining, document checklist, salary and appointment readiness, exit clearance, manual final settlement and safe reporting-manager handovers.</p>','half',btn('Open lifecycle center','lifecycle-open:'+org,'primary'));}
 function context(s,h,oid){
@@ -22,7 +23,7 @@ function context(s,h,oid){
  if(pin&&pin.org===oid&&pin.dev===dev&&pin.actor===s.data?.me?.id)return pin;
  return s.dataState.lifecycle={org:oid,dev,actor:s.data?.me?.id,q:'',status:'all',after:'',rows:[]};
 }
-const still=(s,st)=>s.dataState.lifecycle===st&&(st.dev?s.org===null&&!s.data?.regional:s.org===st.org&&s.data?.me?.id===st.actor);
+const still=(s,st)=>s.dataState.lifecycle===st&&(st.dev?s.org===null&&!s.data?.regional:s.org===st.org&&s.data?.me?.id===st.actor&&lifecycleVisible(s));
 const ensure=(s,st)=>{if(!still(s,st))throw Error('Workspace changed; reopen lifecycle center');};
 function listHTML(st){return table(['Staff','Joining','Checklist','Exit date','Action'],st.rows.map(m=>[E(m.employee_code+' · '+m.name)+'<br><small>'+E(m.department||'—')+' · '+E(m.role)+' · '+E(m.branch||'Unassigned')+'</small>',E(m.joining_date||'Not set'),E(m.processed||0)+' / 8',E(m.exit_date||'—')+'<br>'+pill(m.enabled&&!m.suspended?'Active':'Inactive'),btn('Open',action('lifecycle-detail',st,m.id),'primary')]),'No matching staff.')+ '<div class="row">'+(st.rows.length===50?btn('Next 50',action('lifecycle-next',st)):'')+(st.after?btn('First page',action('lifecycle-open',st)):'')+'</div>';}
 async function list(s,h,st,q='',status='all',after=''){

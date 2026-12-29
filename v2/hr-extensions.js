@@ -4,7 +4,8 @@ const entries=[
  ['recruitment','Recruitment Center','Vacancies, candidates, interviews and joining'],
  ['branch_transfer','Multi-branch Transfer','Authorized staff transfer and history'],
  ['employee_feedback','Employee Feedback','Confidential complaints and suggestions'],
- ['smart_roster','Smart Roster','Review automatic duty suggestions before saving']
+ ['smart_roster','Smart Roster','Review automatic duty suggestions before saving'],
+ ['staff_lifecycle','Employee Onboarding & Exit Center','Control company access to joining checklist, exit clearance, manual settlement and reporting handover. Master retains access.']
 ];
 const rpc=(api,org,action='get',data={})=>api.rpc('hr_extension_permissions',{p_org:org,p_action:action,p_data:data});
 const uuid=v=>typeof v==='string'&&/^[0-9a-f-]{36}$/i.test(v);
@@ -25,14 +26,14 @@ export function ensureHRExtensions(s,api,refresh){
   if(changed)refresh();
  }).catch(()=>{if(s.dataState.hrExtensionFlags===st){const changed=Object.values(st.flags).some(Boolean);st.flags={};st.busy=false;st.at=Date.now();if(changed)refresh();}});
 }
-export function hrDeveloperCard(s,org){return !s.data?.regional&&s.org===null?card('Workforce module permissions','<p>Enable each new optional module separately. All free on activation; existing attendance and biometric sync are unaffected.</p>'+entries.map(([k,l])=>'<div class="listitem"><span>'+E(l)+'</span>'+U.pill(hrEnabled(s,k,org)?'enabled':'disabled')+'</div>').join(''),'half',btn('Manage permissions','hr-extensions:'+org,'primary')):'';}
+export function hrDeveloperCard(s,org){return !s.data?.regional&&s.org===null?card('Workforce module permissions','<p>Manage each optional module separately. All free; existing employee management, attendance, payroll and biometric sync are unaffected.</p>'+entries.map(([k,l])=>'<div class="listitem"><span>'+E(l)+'</span>'+U.pill(typeof hrFlags(s,org)[k]!=='boolean'?'loading':hrEnabled(s,k,org)?'enabled':'disabled')+'</div>').join(''),'half',btn('Manage permissions','hr-extensions:'+org,'primary')):'';}
 export async function hrExtensionAction(act,s,h){
  const [cmd,org]=act.split(':');if(cmd!=='hr-extensions')return false;
  if(s.org!==null||s.data?.regional||!uuid(org)||s.dataState.companyDetail?.company?.id!==org)throw Error('Open a company in Master Developer Console');
  const r=await rpc(h.api,org);
  const valid=()=>s.org===null&&!s.data?.regional&&s.dataState.companyDetail?.company?.id===org;
  if(!valid())return true;
- h.modal('Workforce permissions · '+r.company,form('<div class="notice">These four modules are OFF by default and free when enabled. Turning OFF denies subsequent module API calls but preserves saved data. Attendance, existing roster and biometric sync are unaffected.</div>'+entries.map(([key,label,desc])=>check(label,key,r.flags[key]===true)+'<p class="muted small">'+E(desc)+'</p>').join('')+textarea('Audit reason','reason','','required minlength="3" maxlength="500"'),'Save permissions'),async v=>{
+ h.modal('Workforce permissions · '+r.company,form('<div class="notice">Recruitment, Transfer, Feedback and Smart Roster are OFF by default. Onboarding & Exit stays ON until you turn it OFF. Turning OFF blocks company access and preserves saved records. Master Developer can still manage Onboarding & Exit. Employee management, attendance, payroll, roster and biometric sync are unaffected.</div>'+entries.map(([key,label,desc])=>check(label,key,r.flags[key]===true)+'<p class="muted small">'+E(desc)+'</p>').join('')+textarea('Audit reason','reason','','required minlength="3" maxlength="500"'),'Save permissions'),async v=>{
   if(!valid())throw Error('Company changed; reopen permissions');
   const flags=Object.fromEntries(entries.map(([k])=>[k,v[k]===true]));
   await rpc(h.api,org,'set',{expected:r.flags,flags,reason:v.reason});
