@@ -39,6 +39,7 @@ const labels={
 function listTable(kind,rows){
  const heads=['Employee','Department','Branch'];
  const cells=r=>['<strong>'+E(r.name)+'</strong><div class="muted small">'+E(r.employee_code)+'</div>',E(r.department||'—'),E(r.branch||'—')];
+ if(kind==='presence'){heads.push('Designation','Roster duty place','Latest IN (IST)');return table(heads,rows.map(r=>[...cells(r),E(r.designation||'—'),E(r.place||'—'),E(fmt(r.punch_in))+(r.review?' <span class="pill red">Review punch</span>':'')]),'No matching staff currently punched IN.');}
  if(kind==='active'||kind==='inactive'){
   heads.push('Designation','Status');return table(heads,rows.map(r=>[...cells(r),E(r.designation||'—'),pill(r.status)]),'No matching staff.');
  }
@@ -65,14 +66,21 @@ async function fetchPage(s,st,api){
  const el=U.$('#dashboard-list-result'),token=Symbol('dashboard-list');st.token=token;st.ready=false;
  el.innerHTML='<div class="notice" role="status">Loading staff from Supabase…</div>';
  try{
-  const res=await rpc(api,st.org,'list',{kind:st.kind,date:st.date,q:st.q,after:st.after});
+  const res=st.kind==='presence'?await api.rpc('dashboard_presence',{p_org:st.org,p_data:{department_key:st.departmentKey,place_key:st.placeKey,q:st.q,after:st.after}}):await rpc(api,st.org,'list',{kind:st.kind,date:st.date,q:st.q,after:st.after});
   if(!valid(s,st)||st.token!==token)return;
   showPage(st,res);
  }catch(err){if(valid(s,st)&&st.token===token){st.ready=true;el.innerHTML='<div class="notice warning">'+E(err.message)+'</div>'+btn('Try again','dashboard-refresh');}}
 }
 export async function dashboardAction(act,s,h){
- const [cmd,k]=act.split(':');if(!['dashboard-list','dashboard-next','dashboard-prev','dashboard-refresh'].includes(cmd))return false;
+ const [cmd,k,p]=act.split(':');if(!['dashboard-list','dashboard-presence','dashboard-next','dashboard-prev','dashboard-refresh'].includes(cmd))return false;
  if(!s.org||s.data?.me?.role!=='owner')throw Error('Company owner required');
+ if(cmd==='dashboard-presence'){
+  const d=/^\d+$/.test(k||'')?s.data.overview?.presence_departments?.[Number(k)]:null,place=p===undefined?null:/^\d+$/.test(p)?d?.places?.[Number(p)]:null;
+  if(!d||!d.punched_in||(p!==undefined&&!place)||!s.data.overview?.allowed?.includes('active')||!s.data.overview?.allowed?.includes('checked_in'))throw Error('Live staff access denied');
+  const st={org:s.org,actor:s.data.me.id,kind:'presence',departmentKey:d.key,placeKey:place?.key||null,q:'',after:'',history:[],next:null,ready:false};s.dataState.dashboardDetails=st;
+  h.modal(d.department+(place?' · '+place.place:'')+' · Punched IN',form('<div class="notice">Latest recorded IN without a later OUT. Live results may change; duty place is the published roster assignment, not GPS presence.</div>'+field('Search name or employee code','q','search','','maxlength="100" placeholder="Search staff"')+'<div id="dashboard-list-result"></div>','Search'),async v=>{if(!valid(s,st))return false;st.q=String(v.q||'').trim();st.after='';st.history=[];await fetchPage(s,st,h.api);return false;});
+  await fetchPage(s,st,h.api);return true;
+ }
  if(cmd==='dashboard-list'){
   const overview=s.data.overview;
   if(!byKey.has(k)||!overview?.allowed?.includes(k))throw Error('Dashboard card access denied');
@@ -91,7 +99,9 @@ export async function dashboardAction(act,s,h){
 
 
 export function departmentOverview(overview){
- if(!Array.isArray(overview?.departments))return '';
- const rows=overview.departments;
- return U.card('Department-wise staff & duty places','<p class="muted small">Active staff by department. Duty place counts use published rosters overlapping today in IST, including last night. Now means currently scheduled, not GPS-confirmed presence. Staff with multiple duty places may appear in more than one place.</p><div class="department-grid">'+rows.map(d=>'<section class="department-tile"><div class="row space"><h3>'+E(d.department)+'</h3><strong class="department-count">'+E(d.active)+'</strong></div><div class="muted small">'+E(d.active)+' active · '+E(d.inactive)+' inactive</div>'+(d.places===null?'': '<p><strong>'+E(d.scheduled_now)+' scheduled now</strong> · '+E(d.scheduled_today)+' scheduled today</p>'+table(['Duty place','Now','Today'],(d.places||[]).map(p=>[E(p.place),E(p.scheduled_now),E(p.scheduled_today)]),'No published duty places today.'))+'</section>').join('')+'</div>'+(!rows.length?'<p>No departments yet.</p>':''));
+ if(!Array.isArray(overview?.presence_departments))return '';
+ const rows=overview.presence_departments.map((d,i)=>({d,i})).filter(({d})=>d.punched_in>0);
+ const total=rows.reduce((n,{d})=>n+Number(d.punched_in),0);
+ const h='<div class="presence-intro"><span class="presence-live"><i></i> PUNCHED IN NOW</span><strong>'+E(total)+'</strong><span>staff • '+E(rows.length)+' departments</span></div><p class="muted small">Latest recorded IN without a later OUT. Overnight duty is included; roster places are assignments, not physical presence. Tap a department or place for names.</p>';
+ return U.card('Department-wise staff & duty places',h+'<div class="presence-grid">'+rows.map(({d,i})=>'<section class="presence-tile"><button type="button" class="presence-dept" data-act="dashboard-presence:'+i+'"><span><small>DEPARTMENT</small><strong>'+E(d.department)+'</strong><span class="presence-view">View staff ›</span></span><b>'+E(d.punched_in)+'</b></button>'+((d.places||[]).length?'<div class="presence-places">'+d.places.map((p,j)=>p.punched_in>0?'<button type="button" class="presence-place" data-act="dashboard-presence:'+i+':'+j+'"><span>'+E(p.place)+'</span><b>'+E(p.punched_in)+'</b><span aria-hidden="true">›</span></button>':'').join('')+'</div>':'')+'</section>').join('')+'</div>'+(!rows.length?'<div class="presence-empty">No staff currently punched IN.</div>':''));
 }

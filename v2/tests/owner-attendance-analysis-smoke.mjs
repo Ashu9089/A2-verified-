@@ -12,6 +12,6 @@ const days=[
 ];
 const a=attendanceAnalysis(days);assert.equal(a.lateDays,2);assert.equal(a.arrivalDays,3);assert.equal(a.avgLate,10);assert.equal(a.avgLateOnly,15);assert.equal(a.workDays,2);assert.equal(a.workTotal,525+720);assert.equal(a.rows[1].outMin,1920);assert.equal(a.reviewDays,2);
 assert.match(punchGraph(a.rows),/06:00 \+1/);assert.match(ownerAttendanceAnalysis(days,'QA <Nurse>','2026-12'),/QA &lt;Nurse&gt;/);
-assert.match(departmentOverview({departments:[{department:'Nursing',active:10,inactive:1,scheduled_now:3,scheduled_today:8,places:[{place:'ICU',scheduled_now:2,scheduled_today:4},{place:'GW',scheduled_now:1,scheduled_today:4}]}]}),/ICU/);
+assert.match(departmentOverview({presence_departments:[{key:'nursing',department:'Nursing',punched_in:3,places:[{key:'icu',place:'ICU',punched_in:2},{key:'gw',place:'GW',punched_in:1}]}]}),/ICU/);
 assert.equal(departmentOverview({departments:null}),'');
 console.log('PASS: late averaging, break-adjusted hours, overnight next-day graph, missing/review handling, department/place labels');
