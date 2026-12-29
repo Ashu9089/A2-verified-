@@ -144,9 +144,13 @@ export function rosterEditor(s,h,opts,r,memberId,date,advanced){
 // Each employee's complete range stays in a single RPC; the backend generates one notice.
 export function rosterRangeDates(mode,month,from,through){
  if(mode==='month'){if(!validMonth(month))throw Error('Select the roster month');const days=dateKeys(month);return [days[0],days.at(-1)];}
+ if(!['single','range'].includes(mode))throw Error('Select a roster date option');
  if(mode==='single')through=from;
- const ok=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!Number.isNaN(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
- if(!ok(from)||!ok(through)||through<from||(Date.parse(through)-Date.parse(from))/86400000>30)throw Error('Choose up to 31 valid duty dates');
+ const ok=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&validMonth(d.slice(0,7))&&!Number.isNaN(Date.parse(d+'T00:00:00Z'))&&new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d;
+ if(!ok(from))throw Error('Choose a valid From date with the full four-digit year (e.g. 2027)');
+ if(!ok(through))throw Error('Choose a valid Through date with the full four-digit year (e.g. 2027)');
+ if(through<from)throw Error('Through date must be on or after From date');
+ if((Date.parse(through)-Date.parse(from))/86400000>30)throw Error('Choose a range of up to 31 duty dates, inclusive');
  return [from,through];
 }
 export function rosterTargetBatches(ids){const out=[];for(let i=0;i<ids.length;i+=5)out.push(ids.slice(i,i+5));return out;}
@@ -159,13 +163,13 @@ export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,m
   targets.sort((a,b)=>a.employee_code.localeCompare(b.employee_code));
  }
  if(!targets.length)throw Error('No active staff in your roster scope');
- const todayDate=today(),month=s.dataState?.calendars?.roster?.month||todayDate.slice(0,7);
+ const todayDate=today(),selectedMonth=s.dataState?.calendars?.roster?.month,month=validMonth(selectedMonth)?selectedMonth:todayDate.slice(0,7),rangeStart=month===todayDate.slice(0,7)?todayDate:month+'-01';
  const choices=targets.map(t=>[t.id,(t.employee_code?t.employee_code+' · ':'')+t.name+(t.department?' · '+t.department:'')]);
  h.modal('Assign roster · date range / whole month',form(
  '<div class="notice">Choose one employee or all active staff you can manage. A published date range sends one grouped roster notice per changed employee. Existing rosters are preserved unless you explicitly replace them.</div>'+
  (memberId?'<p><strong>'+E(memberLabel)+'</strong></p>':select('Employee scope','member_id',[['all','All eligible active staff ('+targets.length+')'],...choices],targets[0].id,'required'))+
  select('Roster dates','mode',[['single','Single date'],['month','All dates of selected month'],['range','Custom date range']],'month')+
- '<div id="roster-batch-month">'+field('Roster month','month','month',month)+'</div><div id="roster-batch-from">'+field('From date / single date','from','date',todayDate)+'</div><div id="roster-batch-through">'+field('Through date','through','date',todayDate)+'</div>'+
+ '<div id="roster-batch-month">'+field('Roster month','month','month',month)+'</div><div id="roster-batch-from">'+field('From date / single date','from','date',rangeStart,'min="2000-01-01" max="2100-01-31"')+'</div><div id="roster-batch-through">'+field('Through date (inclusive)','through','date',rangeStart,'min="2000-01-01" max="2100-01-31"')+'</div><div class="notice" id="roster-batch-date-preview" role="status" aria-live="polite"></div>'+
  shiftPicker('type','general',false,advanced)+shiftTimeFields('Start time (IST)','start','10:00')+shiftTimeFields('End time (IST)','end','19:00')+
  (advanced?field('Duty place / unit','place','text','','maxlength="150"'):'')+
  (dev?U.textarea('Audit reason','reason','','required minlength="3" maxlength="1000"'):check('Publish immediately (uncheck to save drafts)','published',true))+
@@ -193,8 +197,17 @@ export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,m
   });return false;
  });
  bindShiftDefaults('type','start','end');
- const mode=U.$('[name="mode"]'),sync=()=>{for(const [key,visible] of [['month',mode.value==='month'],['from',mode.value!=='month'],['through',mode.value==='range']]){
- const div=U.$('#roster-batch-'+key);div.hidden=!visible;const input=div.querySelector('input');input.required=visible;input.disabled=!visible;
- }};mode.addEventListener('change',sync);sync();
+ const mode=U.$('[name="mode"]'),inputs=Object.fromEntries(['month','from','through'].map(key=>[key,U.$('#roster-batch-'+key).querySelector('input')]));
+ const preview=U.$('#roster-batch-date-preview');
+ const updatePreview=()=>{try{const [from,through]=rosterRangeDates(mode.value,inputs.month.value,inputs.from.value,inputs.through.value);const count=(Date.parse(through)-Date.parse(from))/86400000+1;preview.textContent=from+' to '+through+' · '+count+' duty date'+(count===1?'':'s')+' (inclusive)';}catch(e){preview.textContent=e.message;}};
+ const sync=()=>{for(const [key,visible] of [['month',mode.value==='month'],['from',mode.value!=='month'],['through',mode.value==='range']]){
+ const div=U.$('#roster-batch-'+key);div.hidden=!visible;inputs[key].required=visible;inputs[key].disabled=!visible;
+ }updatePreview();};
+ // When the month changes, seed the date range to that month, not today's month.
+ inputs.month.addEventListener('change',()=>{if(validMonth(inputs.month.value)){inputs.from.value=inputs.month.value+'-01';inputs.through.value=inputs.from.value;}updatePreview();});
+ // Start with a valid end date when a new From date crosses the old end.
+ inputs.from.addEventListener('change',()=>{if(inputs.from.value&&(!inputs.through.value||inputs.through.value<inputs.from.value))inputs.through.value=inputs.from.value;updatePreview();});
+ inputs.through.addEventListener('change',updatePreview);
+ mode.addEventListener('change',sync);sync();
 }
 export function ownerCalSettings(s,h){const o=s.data.org,allowed=CAL_KINDS.filter(f=>o.calendar_features?.includes(f)&&o.features.includes(f));h.modal('Employee calendar permissions',form('<div class="notice">Developer must first enable calendar features. Only grant the calendars employees may view; punch IN/OUT remains available if Attendance is enabled.</div>'+CAL_KINDS.map(f=>check(title(f)+' calendar & date details','show_'+f,o.employee_calendar_features?.includes(f)&&allowed.includes(f),allowed.includes(f)?'':'disabled')).join('')),async v=>h.api.action('owner_settings',s.org,{employee_calendar_features:allowed.filter(f=>v['show_'+f])}));}
