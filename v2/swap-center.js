@@ -46,19 +46,19 @@ export function swapRequestPreviewHtml(r){
 }
 export function swapPolicyNote(policy){
  if(!policy?.developer_enabled||!policy?.owner_enabled)return '<div class="notice warning">Shift Swap requires both Developer and Owner permission. Existing requests can still be cancelled/rejected.</div>';
- return '<div class="notice">Single duty date only. Monthly limit: '+E(policy.limit)+' per employee (pending and approved). Advance booking: '+E(policy.advance_days)+' days (Developer controlled). '+windowText(policy)+' Final approval before either shift starts.<br>Same job designation, same branch, different shift type.<br>Approval: '+E(swapApprovalTitle(policy.approval_mode))+'</div>';
+ return '<div class="notice">Single duty date only. Monthly limit: '+E(policy.limit)+' per employee (pending and approved). Advance booking: '+E(policy.advance_days)+' days (Developer controlled). '+windowText(policy)+' Final approval before either shift starts.<br>Same department, job designation and branch, different shift type.<br>Approval: '+E(swapApprovalTitle(policy.approval_mode))+'</div>';
 }
 async function showSearch(s,h,st,q='',after=''){
  const r=await rpc(h,st.oid,false,'search',{date:st.date,q,after});
  st.q=q;st.after=after;st.next=r.next;st.rows=r.rows;st.own=r.own;st.policy=r.policy;
- h.modal('Swap duty · '+st.date,form('<div class="notice"><strong>Your published roster</strong><br>'+dutyHtml(r.own)+'<br>Eligible colleagues: '+E(r.designation||s.data.me.designation||'Same designation')+' · different shift type<br>Month usage: '+E(r.policy.used)+' / '+E(r.policy.limit)+' swaps</div>'+
+ h.modal('Swap duty · '+st.date,form('<div class="notice"><strong>Your published roster</strong><br>'+dutyHtml(r.own)+'<br>Eligible same-department colleagues: '+E(r.designation||s.data.me.designation||'Same designation')+' · different shift type<br>Month usage: '+E(r.policy.used)+' / '+E(r.policy.limit)+' swaps</div>'+
  field('Search employee ID or name','q','search',q,'maxlength="100" placeholder="Employee ID or name"')+
- table(['Colleague','Same-date duty','Select'],r.rows.map(x=>[E(x.employee_code+' · '+x.name)+(x.designation?'<br><small>'+E(x.designation)+'</small>':'')+(x.department?'<br><small>'+E(x.department)+'</small>':''),dutyHtml(x.duty),btn('Select swap partner','swap-center-select:'+x.id,'primary')]),'No eligible same-designation colleagues on a different shift. Search another name or date.')+
+ table(['Colleague','Same-date duty','Select'],r.rows.map(x=>[E(x.employee_code+' · '+x.name)+(x.designation?'<br><small>'+E(x.designation)+'</small>':'')+(x.department?'<br><small>'+E(x.department)+'</small>':''),dutyHtml(x.duty),btn('Select swap partner','swap-center-select:'+x.id,'primary')]),'No eligible same-department and designation colleagues on a different shift. Search another name or date.')+
  '<div class="row">'+(after?btn('First page','swap-center-first'):'')+(r.next?btn('Next 50','swap-center-next'):'')+(!st.fixed?btn('Change date','swap-center-date'):'')+'</div>','Search colleagues'),async v=>{await showSearch(s,h,st,v.q,'');return false;});
 }
 function chooseDate(s,h,st){
  const {min,max}=swapAllowedDates(st.policy);if(max<min)throw Error('No swap dates are currently allowed by Developer');
- h.modal('Request Shift Swap',form(swapPolicyNote(st.policy)+field('Duty date (single date)','date','date',(st.date>=min&&st.date<=max?st.date:min),'required min="'+min+'" max="'+max+'"')+'<p class="muted">Choose a published future duty before its start time. Only eligible colleagues of the same job designation and branch on a different shift are shown.</p>','Find colleagues'),async v=>{
+ h.modal('Request Shift Swap',form(swapPolicyNote(st.policy)+field('Duty date (single date)','date','date',(st.date>=min&&st.date<=max?st.date:min),'required min="'+min+'" max="'+max+'"')+'<p class="muted">Choose a published future duty before its start time. Only eligible colleagues of the same department, job designation and branch on a different shift are shown.</p>','Find colleagues'),async v=>{
   if(v.date<min||v.date>max)throw Error('Date outside allowed swap window');st.date=v.date;await showSearch(s,h,st);return false;
  });
 }
