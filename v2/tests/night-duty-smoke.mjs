@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {classifyMonth,handleCalendarAction} from '../calendar.js';
-import {handleAction} from '../modules.js';
+import {correctionDefaults} from '../missed-punch.js';
 const at=(d,t)=>d+'T'+t+':00+05:30';
 const r=(d,start,endDate,end,name='Night')=>({id:d,work_date:d,start_at:at(d,start),end_at:at(endDate,end),published:true,is_weekly_off:false,shift_name:name});
 let seq=0;
@@ -48,13 +48,8 @@ await handleCalendarAction('cal-date:attendance:2026-12-22',s,{modal:(title,html
 assert.match(modal.html,/Duty date: 2026-12-22/);
 assert.match(modal.html,/Night/);
 assert.match(modal.html,/Overnight punch times below show their actual dates/);
-let submitted;
-s.data.requests=[];
-await handleAction('request:correction:2026-12-22',s,{modal:(title,html,cb)=>modal={title,html,cb},api:{action:async(action,org,payload)=>{submitted={action,org,payload}}}});
-assert.match(modal.html,/Duty \/ roster date/);
-assert.match(modal.html,/Next day \(overnight duty\)/);
-await modal.cb({start_date:'2026-12-22',punch_day_offset:'1',time:'08:00',direction:'out',reason:'QA correction'});
-assert.equal(submitted.payload.start_date,'2026-12-22');
-assert.equal(submitted.payload.end_date,'2026-12-22');
-assert.equal(submitted.payload.punch_at,'2026-12-23T08:00:00+05:30');
+const suggested=correctionDefaults({date:'2026-12-22',direction:'out',suggested_at:'2026-12-23T08:00:00+05:30'});
+assert.deepEqual(suggested,{direction:'out',time:'08:00',offset:'1'});
+assert.deepEqual(correctionDefaults({date:'2026-12-23',direction:'in',suggested_at:'2026-12-23T08:00:00+05:30'}),{direction:'in',time:'08:00',offset:'0'});
+assert.deepEqual(correctionDefaults({date:'2026-12-23'}),{direction:'',time:'',offset:'0'});
 console.log('PASS: two night duties, actual missing punches, shift transition, late OUT, weekly off, draft, month boundary, correction and attendance detail');
