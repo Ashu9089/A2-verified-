@@ -358,7 +358,7 @@ export async function handleAction(act,s,h){const {modal,run,reload,go,render,ap
  let leaveBalance=null;
  if(k==='leave'){
   leaveBalance=await getLeaveApplicationBalance(s,h,today());const opts=leaveBalance.managed?managedLeaveOptions(leaveBalance):[...(me(s).leave_types||['Unpaid Leave']).map(t=>[t,t==='Unpaid Leave'?'Loss of Pay (LOP)':t]),['CO','Comp-off (worked off / holiday)']];
-  fields+=(leaveBalance.managed?'<div id="apply-leave-balance" class="notice">Available leave: '+E(opts.map(o=>o[1]).join(' · '))+'<br>Pending requests reserve balance; rostered weekly offs and holidays are not charged.</div>':'')+
+  fields+='<div class="notice">Leave cannot be requested for a roster duty date with an attendance punch (including missed punch). Previous dates without attendance and future leave follow the normal balance and approval rules. For a missed punch, correct attendance first. Legacy earned CO for worked off/holiday is separate.</div>'+(leaveBalance.managed?'<div id="apply-leave-balance" class="notice">Available leave: '+E(opts.map(o=>o[1]).join(' · '))+'<br>Pending requests reserve balance; rostered weekly offs and holidays are not charged.</div>':'')+
   select('Leave type','leave_type',opts,leaveBalance.managed?opts[0]?.[0]:'Unpaid Leave','required')+select('Handover colleague','partner_id',[['','No colleague'],...allOpts(s)],'',org(s).handover_required?'required':'')+field('Handover details','handover','text','','placeholder="Task handover"');
  }
  if(k==='correction')fields+=select('Actual punch date','punch_day_offset',[['0','Same date as duty'],['1','Next day (overnight duty)']],'0')+field('Requested punch time (IST)','time','time','','required')+select('Missing punch direction','direction',['in','out'],'in');
