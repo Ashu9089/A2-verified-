@@ -48,6 +48,14 @@ await handleCalendarAction('cal-date:attendance:2026-12-22',s,{modal:(title,html
 assert.match(modal.html,/Duty date: 2026-12-22/);
 assert.match(modal.html,/Night/);
 assert.match(modal.html,/Overnight punch times below show their actual dates/);
+const cal=s.dataState.calendars.attendance;
+cal.data=data([n22,n23],[]);
+await handleCalendarAction('cal-date:attendance:2026-12-22',s,{modal:(title,html)=>modal={title,html}},{canEdit:()=>false});
+assert.doesNotMatch(modal.html,/Request missed punch/);
+cal.data=data([n22,n23],[in22]);
+await handleCalendarAction('cal-date:attendance:2026-12-22',s,{modal:(title,html)=>modal={title,html}},{canEdit:()=>false});
+assert.match(modal.html,/Request missed punch/);
+
 const suggested=correctionDefaults({date:'2026-12-22',direction:'out',suggested_at:'2026-12-23T08:00:00+05:30'});
 assert.deepEqual(suggested,{direction:'out',time:'08:00',offset:'1'});
 assert.deepEqual(correctionDefaults({date:'2026-12-23',direction:'in',suggested_at:'2026-12-23T08:00:00+05:30'}),{direction:'in',time:'08:00',offset:'0'});

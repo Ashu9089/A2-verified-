@@ -35,7 +35,7 @@ export async function openMissedPunch(s,h,initial=''){
   const seq=++sequence;loaded=false;rows=[];d.innerHTML='<option value="">Loading dates…</option>';d.disabled=true;choose();
   try{const r=await h.api.action('missed_punch_choices',oid,{month:m.value});
    if(!valid()||!f.isConnected||seq!==sequence)return;
-   rows=r.rows||[];loaded=true;d.innerHTML='<option value="">'+(rows.length?'Select duty date':'No eligible dates')+'</option>'+rows.map(x=>'<option value="'+E(x.date)+'">'+E(x.date+' · '+x.label)+'</option>').join('');
+   rows=(r.rows||[]).filter(row=>Array.isArray(row.punches)&&row.punches.some(p=>p.direction==='in'||p.direction==='out'));loaded=true;d.innerHTML='<option value="">'+(rows.length?'Select duty date':'No eligible dates')+'</option>'+rows.map(x=>'<option value="'+E(x.date)+'">'+E(x.date+' · '+x.label)+'</option>').join('');
    d.disabled=!rows.length;d.value=rows.some(x=>x.date===preferred)?preferred:'';choose();
   }catch(e){if(seq!==sequence||!f.isConnected)return;d.innerHTML='<option value="">Unable to load dates</option>';context.textContent=e.message;send.disabled=true;}
  };
