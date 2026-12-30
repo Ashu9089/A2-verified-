@@ -85,6 +85,7 @@ async function checkService(resume=true,strict=false){
   else{
    serviceStatus=result;
    if(snap?.org&&result.punch_permissions&&typeof result.punch_permissions.geo==='boolean'&&typeof result.punch_permissions.qr==='boolean'&&(snap.punch_permissions?.geo!==result.punch_permissions.geo||snap.punch_permissions?.qr!==result.punch_permissions.qr)){snap.punch_permissions=result.punch_permissions;if(!dialog.open&&!result.maintenance)patchLiveScreen();}
+   if(snap?.org&&result.support_permissions&&typeof result.support_permissions.ticket==='boolean'&&typeof result.support_permissions.whatsapp==='boolean'&&JSON.stringify(snap.support_permissions)!==JSON.stringify(result.support_permissions)){snap.support_permissions=result.support_permissions;if(!result.support_permissions.ticket&&dataState.supportTickets&&dialog.open){dialog.close();delete dataState.supportTickets;}if(!dialog.open&&!result.maintenance)patchLiveScreen();}
    if(result.maintenance){if(dialog.open)dialog.close();if(dataState.shareTimer){clearInterval(dataState.shareTimer);dataState.shareTimer=null;API.action('location_stop',oid).catch(()=>{});}snap=null;}
    if(JSON.stringify(oldNotice)!==JSON.stringify(result.announcement)){marqueePaused=false;updateBanner();}
   }
@@ -94,7 +95,7 @@ async function checkService(resume=true,strict=false){
  }catch(err){if(epoch===serviceEpoch){if(err.network||err.status>=500||navigator.onLine===false){connectionIssue=true;showServiceOverlay();}else if(strict)throw err;}return false;}
  finally{if(epoch===serviceEpoch)serviceBusy=false;}
 }
-function clearBusinessCenters(){clearEmployeeFeedbackState(state);delete dataState.recruitment;delete dataState.branchTransfer;delete dataState.branchTransferList;delete dataState.branchTransferSession;delete dataState.smartRoster;delete dataState.supportTickets;delete dataState.lifecycle;delete dataState.billing;}
+function clearBusinessCenters(){clearEmployeeFeedbackState(state);delete dataState.recruitment;delete dataState.branchTransfer;delete dataState.branchTransferList;delete dataState.branchTransferSession;delete dataState.smartRoster;delete dataState.supportTickets;delete dataState.supportAccess;delete dataState.lifecycle;delete dataState.billing;}
 async function openWorkspace(id){clearHRExtensionFlags(state);clearBusinessCenters();clearRosterImport(state);clearAppointmentTransient(state);delete dataState.apptHome;delete dataState.apptStudio;await stopSharing();resetService();delete dataState.dashboardDetails;delete dataState.profilePics;delete dataState.payHome;delete dataState.payStudio;delete dataState.inbox;delete dataState.monthlyPayroll;delete dataState.tablePages;org=id;snap=null;page='dashboard';filter='';try{if(await checkService(false,true))await reload();}catch(e){if(e.message==='INLIST_MAINTENANCE'||e.network)return;org=null;resetService();renderPicker();throw e;}}
 async function retryService(){
  if(navigator.onLine===false){showServiceOverlay();return;}

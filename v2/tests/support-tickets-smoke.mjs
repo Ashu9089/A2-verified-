@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {supportTicketAction,supportTicketCard,developerSupportTicketButton,compressSupportScreenshot,clearSupportTicketState} from '../support-tickets.js';
 const oid='51000000-0000-4000-8000-000000000021',tid='51000000-0000-4000-8000-000000000042';
-const s={org:oid,data:{me:{id:'member',role:'employee',enabled:true}},dataState:{}};let modal;const calls=[];
+const s={org:oid,data:{support_permissions:{ticket:true,whatsapp:false},me:{id:'member',role:'employee',enabled:true}},dataState:{}};let modal;const calls=[];
 const t={id:tid,subject:'<script>alert</script>',description:'Synthetic issue',category:'biometric',priority:'normal',status:'pending',requester_name:'QA Staff',requester_code:'001',created_at:'2026-12-28T17:00:00Z',updated_at:'2026-12-28T17:00:00Z',screenshot_b64:'aGVsbG8='};
 const h={modal:(title,html,cb)=>modal={title,html,cb},api:{rpc:async(n,p)=>{calls.push({n,p});if(p.p_action==='list')return {company:'QA',rows:[t],counts:{pending:1,in_progress:0,resolved:0},developer:s.org===null};if(p.p_action==='create')return {id:tid};if(p.p_action==='get')return {ticket:t,replies:[],developer:s.org===null};if(p.p_action==='reply')return {ok:true};}}};
 assert.match(supportTicketCard(s),/Open tickets/);assert.equal(await compressSupportScreenshot(null),null);await assert.rejects(()=>compressSupportScreenshot({size:100,type:'text/html'}),/Choose JPG/);

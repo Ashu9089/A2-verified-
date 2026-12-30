@@ -1,3 +1,4 @@
+import {supportAllowed} from './support-access.js';
 import * as U from './ui.js';
 const {E,btn,field,textarea,select,check,form,table,pill,fmt}=U;
 const cats=['attendance','biometric','roster','leave','payroll','account','permissions','other'];
@@ -7,7 +8,7 @@ const rpc=(api,org,action,data={})=>api.rpc('support_tickets',{p_org:org,p_actio
 const row=(...xs)=>'<div class="row wrap">'+xs.join('')+'</div>';
 const validUuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const canMember=s=>!!s.org&&!!s.data?.me?.id&&s.data.me.enabled!==false&&!s.data.me.suspended&&!s.data.me.staff_trashed_at;
-export function supportTicketCard(s){return canMember(s)?U.card('Support Ticket Center','<p>Report an IN-LIST issue, attach an optional screenshot, and track replies and progress. Free for every company.</p>','third',btn('Open tickets','support-open','primary')):'';}
+export function supportTicketCard(s){return supportAllowed(s,'ticket')?U.card('Support Ticket Center','<p>Report an IN-LIST issue, attach an optional screenshot, and track replies and progress. Available with Developer permission.</p>','third',btn('Open tickets','support-open','primary')):'';}
 export function developerSupportTicketButton(s,org){return s.org===null&&!s.data?.regional&&validUuid(org)?btn('Support tickets','support-open:'+org,'primary'):'';}
 const MAX=153600;
 function jpegBlob(c,q){return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('Unable to compress image')),'image/jpeg',q));}
@@ -26,7 +27,7 @@ export async function compressSupportScreenshot(file){
  }finally{img?.close?.();if(url)URL.revokeObjectURL(url);}
 }
 function same(s,st){return s.dataState.supportTickets===st&&(st.dev?s.org===null&&!s.data?.regional:s.org===st.org&&s.data?.me?.id===st.member);}
-function guard(s,st){if(!same(s,st))throw Error('Workspace changed; reopen Support Tickets');}
+function guard(s,st){if(!st.dev&&!supportAllowed(s,'ticket'))throw Error('Support Tickets disabled by Developer');if(!same(s,st))throw Error('Workspace changed; reopen Support Tickets');}
 const statusText=v=>v==='in_progress'?'In Progress':U.title(v);
 function statusPill(v){return '<span class="pill '+(v==='pending'?'amber':v==='resolved'?'green':'')+'">'+E(statusText(v))+'</span>';}
 async function loadList(s,h,st){guard(s,st);const after=st.cursors.at(-1)||{},res=await rpc(h.api,st.org,'list',{status:st.status,...after});if(!same(s,st))return;st.next=res.rows?.length===50?{before_time:res.rows.at(-1).updated_at,before_id:res.rows.at(-1).id}:null;const rows=res.rows||[],c=res.counts||{};
@@ -35,7 +36,7 @@ async function loadList(s,h,st){guard(s,st);const after=st.cursors.at(-1)||{},re
 function screenshotHtml(v){return typeof v==='string'&&v.length<=204800&&/^[A-Za-z0-9+/]+={0,2}$/.test(v)?'<img alt="Private ticket screenshot" src="data:image/jpeg;base64,'+E(v)+'" style="max-width:100%;height:auto;border:1px solid var(--line,#ddd);border-radius:12px">':'';}
 async function loadDetail(s,h,st,id){guard(s,st);const r=await rpc(h.api,st.org,'get',{id});if(!same(s,st))return;const t=r.ticket,replies=r.replies||[];h.modal('Ticket · '+t.subject,form(row(btn('Back to tickets','support-list'),btn('Refresh','support-ticket:'+id))+ '<div class="notice"><strong>Ticket '+E(t.id.slice(0,8))+'</strong> · '+statusPill(t.status)+' · '+E(U.title(t.priority))+' priority<br>'+E(t.requester_name)+' · '+E(t.requester_code)+' · '+E(U.title(t.category))+' · '+E(fmt(t.created_at))+'</div><div style="white-space:pre-wrap;overflow-wrap:anywhere">'+E(t.description)+'</div>'+screenshotHtml(t.screenshot_b64)+'<h3>Conversation</h3>'+ (replies.map(x=>'<div class="card"><small>'+E(x.author_name)+' · '+E(fmt(x.created_at))+'</small>'+(x.old_status!==x.new_status?'<p>'+E(statusText(x.old_status))+' → '+E(statusText(x.new_status))+'</p>':'')+'<div style="white-space:pre-wrap;overflow-wrap:anywhere">'+E(x.message)+'</div></div>').join('')||U.empty('No replies yet.'))+textarea('Reply','message','','required maxlength="4000"')+(st.dev?select('Progress status','status',statuses.map(x=>[x,statusText(x)]),t.status,'required'):t.status==='resolved'?'<p class="muted">Replying will reopen this ticket as Pending.</p>':''),'Send reply'),async v=>{guard(s,st);const data={id,message:v.message};if(st.dev)data.status=v.status;await rpc(h.api,st.org,'reply',data);if(same(s,st))await loadDetail(s,h,st,id);return false;});}
 export async function supportTicketAction(act,s,h){const [cmd,id]=act.split(':');if(!['support-open','support-new','support-refresh','support-list','support-prev','support-next','support-ticket'].includes(cmd))return false;
- if(cmd==='support-open'){const dev=s.org===null;if(dev&&s.data?.regional)throw Error('Master Developer required');if(!dev&&!canMember(s))throw Error('Company sign in required');const org=dev?id:s.org;if(!validUuid(org))throw Error('Open a company first');const st={org,dev,member:s.data?.me?.id,status:'all',cursors:[],next:null};s.dataState.supportTickets=st;await loadList(s,h,st);return true;}
+ if(cmd==='support-open'){const dev=s.org===null;if(dev&&s.data?.regional)throw Error('Master Developer required');if(!dev&&!supportAllowed(s,'ticket'))throw Error('Support Tickets disabled by Developer');const org=dev?id:s.org;if(!validUuid(org))throw Error('Open a company first');const st={org,dev,member:s.data?.me?.id,status:'all',cursors:[],next:null};s.dataState.supportTickets=st;await loadList(s,h,st);return true;}
  const st=s.dataState.supportTickets;if(!st)throw Error('Open Support Tickets first');guard(s,st);
  if(cmd==='support-list'||cmd==='support-refresh'){st.cursors=[];await loadList(s,h,st);return true;}
  if(cmd==='support-prev'){st.cursors.pop();await loadList(s,h,st);return true;}
