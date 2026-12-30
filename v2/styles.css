@@ -151,13 +151,13 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 /* Employee mobile home — desktop and management layouts remain unchanged. */
 .staff-home,.staff-mobile-header,.staff-mobile-only{display:none}
 @media(max-width:760px) and (pointer:coarse){
-.staff-topbar{height:64px;background:#171746;padding:0 16px}.staff-topbar>*:not(.staff-mobile-header){display:none!important}
+.staff-topbar{height:64px;background:#391465;padding:0 16px}.staff-topbar>*:not(.staff-mobile-header){display:none!important}
 .staff-mobile-header{display:flex;width:100%;align-items:center;justify-content:space-between;gap:6px;color:#fff}
 .staff-mobile-header button{border:0;background:none;color:inherit;padding:7px;min-width:36px;min-height:40px;display:grid;place-items:center;position:relative}
 .staff-mobile-header svg{width:25px;height:25px}.staff-mobile-brand{display:flex;align-items:center;gap:7px;font-weight:800;font-size:24px;letter-spacing:-.5px}.staff-mobile-brand .brand-mark{background:linear-gradient(145deg,#9b7cff,#512be1);box-shadow:none}.staff-mobile-tools{display:flex;align-items:center;gap:6px}
 .staff-mobile-tools i{position:absolute;width:9px;height:9px;border-radius:50%;background:#ef4b61;top:5px;right:5px;border:1px solid #fff}.staff-mobile-tools .staff-mobile-avatar{background:#eeebff;color:#382467;border-radius:50%;width:38px;height:38px;min-height:38px;font-weight:800;padding:0}
 .staff-mobile-only{display:flex}.staff-desktop-home{display:none}
-.main.staff-home-main{background:radial-gradient(ellipse at 80% 0,#48448c 0,transparent 32%),linear-gradient(#171746 0,#25265e 135px,#e9e7fd 365px,#f0effb 100%);padding:0 14px 92px;min-height:calc(100dvh - 64px)}
+.main.staff-home-main{background:radial-gradient(ellipse at 80% 8%,#69429a 0,transparent 31%),linear-gradient(#391465 0,#4b267d 135px,#e9e7fd 365px,#f0effb 100%);padding:0 14px 92px;min-height:calc(100dvh - 64px)}
 .staff-home{display:grid;gap:14px;max-width:560px;margin:auto;color:#17172e}
 .staff-greeting{padding:10px 10px 4px;color:white}.staff-greeting h1{font-size:clamp(22px,5.3vw,29px);line-height:1.2;letter-spacing:-.5px;overflow-wrap:anywhere}.staff-greeting p{font-size:14px;margin-top:7px;opacity:.95;overflow-wrap:anywhere}
 .staff-punch-card,.staff-summary{border:1px solid #ffffffd9;border-radius:23px;background:#faf9ff;padding:12px;box-shadow:0 8px 24px #4936aa19;min-width:0}
