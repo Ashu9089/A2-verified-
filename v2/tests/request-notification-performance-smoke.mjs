@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {renderScreen,requestSearchText,notificationGroup,tableWindow} from '../modules.js';
+const count=20000;
+const owner={id:'owner',role:'owner',name:'QA Owner'},staff={id:'s',role:'employee',name:'QA & <Staff>',enabled:true,employee_code:'QA01'},peer={id:'p',role:'employee',name:'QA Peer'};
+const reqs=Array.from({length:count},(_,i)=>({id:'r'+i,kind:['leave','swap','overtime','correction'][i%4],member_id:'s',manager_id:'owner',created_at:'2026-12-30T08:30:00+05:30',start_date:'2026-12-14',end_date:'2026-12-14',reason:'QA request '+i,details:{partner_id:'p',partner_accepted:true,own_roster:{shift_name:'Morning'},partner_roster:{shift_name:'Night'},punch_direction:'out',requested_at:'2026-12-14T14:00:00+05:30',minutes:90,approval_mode:'manager_owner'},status:'pending'}));
+const data={me:staff,org:{name:'QA Hospital',features:['attendance','roster','leave','overtime','approvals','notifications'],role_permissions:{}},members:[owner,staff,peer],branches:[],requests:reqs,swap_policy:{developer_enabled:true,owner_enabled:true,limit:5,advance_days:31},notifications:Array.from({length:41},(_,i)=>({id:'n'+i,title:'Notice '+i,body:'Synthetic',created_at:'2026-12-30T08:30:00+05:30',read_at:null})),notification_unread:20000,records:[],rosters:[],punches:[]};
+const s={org:'qa',page:'requests',filter:'',data,dataState:{}};
+const rowCount=h=>(h.match(/<tbody><tr>|<\/tr><tr>/g)||[]).length;
+let h=renderScreen(s);assert.equal(rowCount(h),75);assert.match(h,/1–75 of 20000/);
+s.dataState.tablePages={'0':9999};h=renderScreen(s);assert.equal(rowCount(h),50);assert.match(h,/19951–20000 of 20000/);
+s.filter='QA request 19997';s.dataState.tablePages={};h=renderScreen(s);assert.equal(rowCount(h),1);assert.match(h,/19997/);
+assert.match(requestSearchText(s,reqs[1]),/morning → night/);assert.match(requestSearchText(s,reqs[3]),/out ·/);assert.match(requestSearchText(s,reqs[0]),/qa & <staff>/);
+s.page='notifications';s.filter='';h=renderScreen(s);assert.equal((h.match(/class="inbox-card /g)||[]).length,40);assert.match(h,/20000 unread · 40 messages on this page/);assert.match(h,/data-act="inbox-next"/);
+assert.equal(notificationGroup('2026-12-30T08:30:00+05:30',new Date('2026-12-30T14:00:00+05:30')),'Today');
+assert.equal(notificationGroup('2026-12-29T08:30:00+05:30',new Date('2026-12-30T14:00:00+05:30')),'Yesterday');
+assert.equal(notificationGroup('2026-11-01T08:30:00+05:30',new Date('2026-12-30T14:00:00+05:30')),'November 2026');
+assert.equal(tableWindow([1,2,3],'2',0,75,String).total,1);
+console.log('PASS: 20,000 synthetic requests, 75/50 visible rows, last page/search, exact search field and 40-notification cap with 20,000 unread.');
