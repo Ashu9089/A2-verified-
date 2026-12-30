@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {facePilotVisible,floatingFacePilot,facePilotCard,facePilotAction} from '../face-pilot.js';
+import {renderStaffHome} from '../staff-home.js';
+const state={org:'org',page:'dashboard',dataState:{},data:{me:{id:'emp',role:'employee',name:'Demo',employee_code:'D001',enabled:true},org:{features:['attendance','qr']},punches:[],rosters:[],punch_permissions:{geo:true,qr:true}}};
+const nav=[['dashboard'],['attendance'],['profile']];
+assert.equal(floatingFacePilot(state),'');assert(!facePilotVisible(state));
+state.data.face_pilot={allowed:true,ready:false,consented:false,enrolled:false};
+assert(!facePilotVisible(state));assert.doesNotMatch(renderStaffHome(state,nav,true),/staff-face-pilot/);
+state.data.face_pilot.ready=true;assert(facePilotVisible(state));const home=renderStaffHome(state,nav,true);
+assert(home.indexOf('staff-face-pilot')<home.indexOf('staff-datebox'));assert.match(home,/Pilot/);assert.match(home,/data-act="punch:in"/);
+state.data.face_pilot.allowed=false;assert.doesNotMatch(renderStaffHome(state,nav,true),/staff-face-pilot/);
+let calls=0,h={api:{rpc:async()=>{calls++;return {ready:false,allowed:false}}}};
+await assert.rejects(facePilotAction('face-pilot-scan',state,h),/not enabled/);assert.equal(calls,1);
+assert.equal(facePilotCard(state),'');
+state.data.face_pilot={enroller:true,owner_delegation:true,ready:false};state.data.me.role='owner';assert.match(facePilotCard(state),/Employee face enrollment/);
+console.log('Pilot UI: feature defaults hidden, conditional floating face button, existing GPS and separate role center preserved.');

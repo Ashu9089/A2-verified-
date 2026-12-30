@@ -43,6 +43,7 @@ export async function token(){if(recoverySession)throw Error('Complete password 
 export async function updatePassword(password){const r=recoverySession;if(!r?.access_token||r.expires_at<=Date.now()/1000){clearRecovery();throw Error('Recovery expired. Request a new code.');}const result=await auth('user',{password},'PUT',r.access_token);try{await auth('logout',undefined,'POST',r.access_token)}catch{}finally{clearRecovery();saveSession(null,false)}return result;}
 export async function logout(){try{if(session)await auth('logout',undefined,'POST',await token())}catch{}finally{clearRecovery();saveSession(null)}}
 export async function rpc(name,body={}){return call('/rest/v1/rpc/inlist_v2_'+name,{method:'POST',body,token:await token()})}
+export async function facePilotScan(body){return call('/functions/v1/inlist-v2-face-pilot',{method:'POST',body,token:await token()})}
 export function context(){return rpc('context')}
 export function snapshot(org){return rpc('snapshot',{p_org:org})}
 export function action(name,org,data={}){return rpc('action',{p_action:name,p_org:org,p_data:data})}

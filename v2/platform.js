@@ -50,6 +50,7 @@ export function platformCatalog(o){
   c('Digital ID card branding','Company subtitle and card header colour.','idcard-branding:'+id),
   staff('owners'),
   c('GPS & QR punch permissions','Set all-staff defaults and individual GPS / QR redemption permissions independently. Biometric devices are unaffected.','platform-geo-punch:'+id),
+  c('Face Scan pilot permissions','Separate staff permissions and Owner enrollment grant. Pilot only.','face-pilot-master:'+id),
   c('Branch directory & geofences','Inspect location, radius and field locks for each branch.','platform-branches:'+id),
   c('Create a new branch','Developer can add a branch even when owner creation is locked.','platform-branch-add:'+id),
   c('Lock new branch creation','Block or permit company owners to create further branches.','platform-branch-gate:'+id,o.developer_branch_creation_locked?'LOCKED':'OPEN'),
