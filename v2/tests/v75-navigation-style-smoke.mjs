@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {staffBottomHtml} from '../staff-home.js';
+const css=readFileSync(new URL('../styles.css',import.meta.url),'utf8');
+const classic=css.match(/\.mobile-bottom\.staff-bottom\{border-radius:19px[^}]+\}/)?.[0];
+assert.match(classic,/background:#fbfaff/);
+assert.match(css,/\.staff-bottom button\{font-size:12px;min-height:56px;color:#4e506b/);
+assert.match(css,/\.staff-bottom button\.active\{background:#e5dcff;color:#5530d9/);
+assert.doesNotMatch(css,/--qr-dock|\.staff-bottom:has\(\.staff-nav-qr\) button(?:\.active)?\{[^}]*color:/);
+assert.match(css,/\.staff-bottom \.staff-nav-qr>span\{[^}]+top:-13px[^}]+border-radius:50%/);
+assert.match(css,/\.staff-bottom:has\(\.staff-nav-qr\) \.staff-floating-clock\{grid-area:1\/1\/2\/-1/);
+assert.match(css,/\.staff-bottom:has\(\.staff-nav-qr\) \.staff-nav-qr\{grid-area:2\/3/);
+const s={org:'org',data:{me:{role:'employee',enabled:true},org:{features:['attendance','qr']},punch_permissions:{qr:true}}},nav=[['dashboard'],['attendance'],['requests'],['profile']];
+const html=staffBottomHtml(nav,s,'attendance');assert.match(html,/class="active " data-act="nav:attendance"/);assert.match(html,/class="staff-nav-qr" data-act="qr-punch"/);
+s.data.punch_permissions.qr=false;assert.doesNotMatch(staffBottomHtml(nav,s,'attendance'),/staff-nav-qr/);
+console.log('V75 preserves classic palette, centered clock, active item and QR-only floating action');
