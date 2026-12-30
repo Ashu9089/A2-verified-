@@ -12,7 +12,7 @@ const listeners={},docListeners={},timers=[],calls=[];
 function node(){return {innerHTML:'',open:false,style:{},classList:{toggle(){},remove(){}},showModal(){this.open=true},close(){this.open=false},addEventListener(){},querySelector(){return null},querySelectorAll(){return []},matches(){return false}}}
 const app=node(),dialog=node(),service=node(),authForm=node(),toast=node(),banner=node();
 const doc={hidden:false,activeElement:null,querySelector:s=>({'#app':app,'#dialog':dialog,'#service-overlay':service,'#auth-form':authForm,'#toast':toast,'#service-announcement':banner}[s]||null),querySelectorAll:()=>[],addEventListener:(e,h)=>{(docListeners[e]??=[]).push(h)}};
-globalThis.document=doc;globalThis.window={addEventListener:(e,h)=>{(listeners[e]??=[]).push(h)},dispatchEvent:e=>{for(const h of listeners[e.type]||[])h(e)},matchMedia:()=>({matches:false}),scrollTo(){}};
+globalThis.document=doc;globalThis.window={addEventListener:(e,h)=>{(listeners[e]??=[]).push(h)},dispatchEvent:e=>{for(const h of listeners[e.type]||[])h(e)},matchMedia:q=>({matches:mode==='staff-mobile'&&q.includes('pointer:coarse')}),scrollTo(){}};
 Object.defineProperty(globalThis,'navigator',{value:{onLine:mode!=='offline',standalone:false},configurable:true});
 globalThis.location={hash:'',protocol:'https:',pathname:'/v2/',search:mode.startsWith('email')?'?notification='+linkId:''};globalThis.history={replaceState(){}};
 const cache=new Map();if(mode!=='offline')cache.set('inlist-v2-session:zfijctlfwdmtpftysore.supabase.co',JSON.stringify(fakeSession));
@@ -44,6 +44,11 @@ if(mode==='offline'){
  assert(dialog.open);assert.match(dialog.innerHTML,/Synthetic Leave Approved/);assert.match(dialog.innerHTML,/&lt;example&gt; &amp; manager/);assert(calls.includes('inlist_v2_notification_link'));assert(calls.includes('inlist_v2_action'));console.log('PASS: authenticated older notification opens secure detail and marks read');
 }else if(mode==='email-denied'){
  assert(!dialog.open);assert.match(app.innerHTML,/Choose your workspace/);assert(!calls.includes('inlist_v2_snapshot'));console.log('PASS: denied notification does not open workspace or expose detail');
+}else if(mode==='staff-mobile'||mode==='staff-desktop'){
+ await click('open-org:'+orgId);
+ if(mode==='staff-mobile'){assert.match(app.innerHTML,/topbar staff-topbar/);assert.match(app.innerHTML,/mobile-bottom staff-bottom/);assert.match(app.innerHTML,/staff-home-main/);}
+ else{assert.doesNotMatch(app.innerHTML,/topbar staff-topbar|mobile-bottom staff-bottom|staff-home-main/);assert.match(app.innerHTML,/staff-desktop-home/);assert.match(app.innerHTML,/class="mobile-bottom"/);}
+ console.log('PASS: '+mode+' uses the intended mobile or classic desktop shell');
 }else{
  assert.match(app.innerHTML,/Choose your workspace/);await click('open-org:'+orgId);assert.match(app.innerHTML,/Synthetic company notice/);
  maintained=true;poll();await flush();assert(service.open);assert.match(service.innerHTML,/Synthetic maintenance/);

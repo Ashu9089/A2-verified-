@@ -10,9 +10,10 @@ function punchTile(dir,active){
 }
 export function geoPunchButton(s,inStatus){return geoPunchEnabled(s)?'<div class="gps-actions" aria-label="Mobile GPS punch">'+punchTile('in',!inStatus)+punchTile('out',inStatus)+'</div>':'<span class="muted small">Mobile GPS punching is disabled. Biometric and permitted QR attendance are unaffected.</span>';}
 export function geoPunchDashboard(s){
- if(!geoPunchEnabled(s)||s.data.me.role==='owner')return '';
+ const allowGeo=geoPunchEnabled(s),allowQr=qrPunchEnabled(s);
+ if((!allowGeo&&!allowQr)||s.data.me.role==='owner')return '';
  const self=s.data.me,id=self.id,last=(s.data.punches||[]).find(p=>p.member_id===id),onDuty=(s.data.own_punch_state||last?.direction)==='in',branch=(s.data.branches||[]).find(b=>b.id===self.branch_id);
- return '<section class="gps-punch-card" aria-label="Mobile attendance"><div class="gps-punch-header"><div><span class="gps-eyebrow">MOBILE ATTENDANCE</span><h2>Ready for your '+(onDuty?'punch out':'punch in')+'?</h2><p>'+E(branch?.name||'Assigned branch')+' · Location checked at punch time</p></div><span class="gps-status '+(onDuty?'gps-status-on':'')+'"><i aria-hidden="true"></i>'+E(onDuty?'Punched in':'Not punched in')+'</span></div>'+geoPunchButton(s,onDuty)+(last?'<p class="gps-last-punch">Last recorded '+E(title(last.direction))+' · '+E(U.fmt(last.punch_at))+'</p>':'')+'</section>';
+ return '<section class="gps-punch-card" aria-label="Mobile attendance"><div class="gps-punch-header"><div><span class="gps-eyebrow">MOBILE ATTENDANCE</span><h2>Ready for your '+(onDuty?'punch out':'punch in')+'?</h2><p>'+E(branch?.name||'Assigned branch')+' · '+E(allowGeo?'Location checked at punch time':'QR attendance available')+'</p></div><span class="gps-status '+(onDuty?'gps-status-on':'')+'"><i aria-hidden="true"></i>'+E(onDuty?'Punched in':'Not punched in')+'</span></div>'+(allowGeo?geoPunchButton(s,onDuty):'')+(allowQr?'<div class="row">'+btn('Use QR code','qr-punch','primary')+'</div>':'')+(last?'<p class="gps-last-punch">Last recorded '+E(title(last.direction))+' · '+E(U.fmt(last.punch_at))+'</p>':'')+'</section>';
 }
 const master=(s,oid)=>{if(s.org!==null||s.data?.regional||!oid)throw Error('Master Developer required');};
 const auditReason=()=>textarea('Audit reason','reason','','required minlength="3" maxlength="500"');

@@ -5,7 +5,7 @@ import {platformCatalog} from '../platform.js';
 import {regionalAllows} from '../regional.js';
 const emp={id:'E',role:'employee',name:'QA <employee>',employee_code:'QA1',enabled:true};
 const data={me:emp,org:{id:'ORG',name:'QA',code:'QA',features:['attendance','qr'],calendar_features:[],developer_geo_punch_enabled:true,edit_days:1},members:[emp],punches:[],rosters:[],requests:[],records:[],branches:[],punch_permissions:{geo:false,qr:false}};
-const s={org:'ORG',data,dataState:{},page:'attendance'};
+const s={org:'ORG',data,dataState:{},page:'dashboard'};
 let modal,geo=false,qr=false,acquired=0,calls=[];
 const out={innerHTML:''};globalThis.document={querySelector:q=>q==='#punch-permission-staff'?out:null};
 const h={modal:(title,html,cb)=>modal={title,html,cb},api:{rpc:async(n,p)=>{assert.equal(n,'geo_punch_policy');assert.equal(p.p_org,'ORG');calls.push(p);if(p.p_action==='staff')return {rows:[{...emp,geo_override:null,qr_override:false,geo:true,qr:false}],next:null};return {geo,qr,geo_all:geo,qr_all:qr};},action:async(n,o,p)=>{assert.equal(n,'punch');assert.equal(o,'ORG');calls.push({n,p});}}};
@@ -15,7 +15,7 @@ data.punch_permissions={geo:true,qr:false};assert.match(renderScreen(s),/data-ac
 await assert.rejects(()=>confirmGeoPunch(s,h,'in'),/disabled/);
 geo=true;await handleAction('punch:in',s,h);assert.match(modal.html,/consent/i);geo=false;await assert.rejects(()=>modal.cb({consent:true}),/disabled/);
 geo=true;await confirmGeoPunch(s,h,'out',async()=>{acquired++;return {lat:25,lng:83}});await modal.cb({consent:true});assert.equal(acquired,1);assert(calls.some(x=>x.n==='punch'&&x.p.direction==='out'));
-data.punch_permissions={geo:false,qr:true};assert.doesNotMatch(renderScreen(s),/data-act="punch:/);assert.match(renderScreen(s),/data-act="qr-punch"/);
+data.punch_permissions={geo:false,qr:true};assert.doesNotMatch(renderScreen(s),/data-act="punch:/);assert.match(renderScreen(s),/data-act="qr-punch"/);s.page='attendance';assert.doesNotMatch(renderScreen(s),/data-act="punch:|data-act="qr-punch"/);s.page='dashboard';
 await assert.rejects(()=>handleAction('qr-punch',s,h),/disabled/);qr=true;await handleAction('qr-punch',s,h);qr=false;await assert.rejects(()=>modal.cb({token:'QA',direction:'in'}),/disabled/);qr=true;await modal.cb({token:'QA',direction:'in'});assert(calls.some(x=>x.n==='punch'&&x.p.token==='QA'));
 data.org.features=['attendance'];assert(!qrPunchEnabled(s));data.org.features=['attendance','qr'];data.me.developer_blocked_features=['qr'];assert(!qrPunchEnabled(s));delete data.me.developer_blocked_features;
 const d={org:null,data:{regional:false},dataState:{}};
