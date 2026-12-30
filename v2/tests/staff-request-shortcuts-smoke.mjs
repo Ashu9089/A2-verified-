@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {renderScreen,navFor} from '../modules.js';
+const employee={id:'m',name:'Sample Staff',role:'employee',employee_code:'QA01',enabled:true};
+const s={org:'o',page:'requests',dataState:{},data:{me:employee,org:{features:['leave','roster','attendance','profile','overtime'],calendar_features:['attendance','roster'],employee_calendar_features:['attendance','roster']},members:[employee],branches:[],requests:[{id:'leave1',kind:'leave',member_id:'m',start_date:'2026-12-01',end_date:'2026-12-01',reason:'QA leave',details:{leave_type:'CL'},status:'pending',created_at:'2026-12-01T00:00:00Z'},{id:'swap1',kind:'swap',member_id:'m',start_date:'2026-12-02',end_date:'2026-12-02',reason:'QA swap',details:{},status:'approved'},{id:'corr1',kind:'correction',member_id:'m',start_date:'2026-12-03',end_date:'2026-12-03',reason:'QA correction',details:{punch_direction:'out',requested_at:'2026-12-03T08:30:00Z'},status:'approved'}],swap_policy:{developer_enabled:true,owner_enabled:true},rosters:[],punches:[],records:[]}};
+let html=renderScreen(s);
+for(const act of ['nav:leave','nav:swap','nav:attendance'])assert(!html.includes('data-act="'+act+'"'));
+assert(html.includes('data-act="nav:overtime"'));assert(html.includes('My requests'));for(const reason of ['QA leave','QA swap','QA correction'])assert(html.includes(reason));assert(html.includes('decision:leave1:cancelled'));
+const nav=navFor(s.data,false).map(n=>n[0]);for(const p of ['leave','swap','attendance','overtime'])assert(nav.includes(p));
+s.data.org.features=s.data.org.features.filter(f=>f!=='overtime');html=renderScreen(s);assert(!html.includes('Request types'));assert(html.includes('My requests'));assert(html.includes('QA leave'));
+console.log('PASS: only Overtime shortcut remains (if enabled); leave/swap/correction history and separate modules preserved.');
