@@ -1,0 +1,91 @@
+// Disposable PostgreSQL integration test. PGLITE_HELPERS_SQL is the existing catalog
+// definitions (is_verified_developer, attendance_duty_date, payroll_manual_verified, effective_punches),
+// no production rows or credentials. This exercises real existing punch normalization.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const db=new PGlite();
+const uuid=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const [org,other,owner,otherOwner,master,manager,dayStaff,nightStaff,inactive,leaveStaff,otherStaff,branch,otherBranch]=Array.from({length:13},(_,i)=>uuid(i+1));
+await db.exec(`
+create role anon;create role authenticated;
+create schema auth;create schema inlist_v2_private;
+create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz);
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+create function inlist_v2_private.verified_email() returns text language sql stable security definer set search_path='' as $$select lower(email) from auth.users where id=auth.uid() and email_confirmed_at is not null$$;
+create table public.inlist_v2_developers(email text primary key,enabled boolean default true);
+create table public.inlist_v2_organizations(id uuid primary key,name text,active boolean default true,archived_at timestamptz,suspended_at timestamptz,features text[] default array['attendance','leave','reports','roster'],report_export_mode text default 'feature',plan text default 'free',expires_on date);
+create table public.inlist_v2_members(id uuid primary key,org_id uuid,email text,auth_id uuid,role text,branch_id uuid,employee_code text,name text,department text,designation text,enabled boolean default true,suspended boolean default false,staff_trashed_at timestamptz);
+create table public.inlist_v2_branches(id uuid primary key,org_id uuid,name text);
+create table public.inlist_v2_punches(id uuid primary key,org_id uuid,member_id uuid,branch_id uuid,punch_at timestamptz,direction text,source text,external_id text);
+create table public.inlist_v2_rosters(id uuid primary key,org_id uuid,member_id uuid,work_date date,start_at timestamptz,end_at timestamptz,shift_name text,published boolean default true,is_weekly_off boolean default false,shift_blocks jsonb);
+create table public.inlist_v2_requests(id uuid primary key,org_id uuid,member_id uuid,kind text,start_date date,end_date date,status text,details jsonb,updated_at timestamptz default now());
+create table public.inlist_v2_records(id uuid primary key,org_id uuid,member_id uuid,kind text,data jsonb,updated_at timestamptz default now());
+create table public.inlist_v2_audit(id bigint generated always as identity primary key,org_id uuid,actor uuid,action text,item_id uuid,details jsonb,created_at timestamptz default now());
+create table inlist_v2_private.developer_punch_corrections(org_id uuid,member_id uuid,punch_id uuid,after_record jsonb);
+create function inlist_v2_private.assert_workspace_available(uuid) returns void language sql as $$select$$;
+create function inlist_v2_private.member_feature_allowed(m public.inlist_v2_members,f text) returns boolean language sql as $$select (m).role='owner'$$;
+create function inlist_v2_private.management_allowed(m public.inlist_v2_members,f text) returns boolean language sql as $$select (m).role='owner'$$;
+create function public.inlist_v2_dashboard(p_org uuid,p_action text,p_data jsonb default '{}') returns jsonb language plpgsql security definer set search_path='' as $$declare o public.inlist_v2_organizations%rowtype;result jsonb;begin select * into o from public.inlist_v2_organizations where id=p_org;result='{"existing":true}';return result;end$$;
+insert into public.inlist_v2_organizations(id,name) values('${org}','QA Hospital'),('${other}','Other hospital');
+insert into public.inlist_v2_branches values('${branch}','${org}','Main'),('${otherBranch}','${other}','Other Main');
+`);
+await db.exec(await fs.readFile(process.env.PGLITE_HELPERS_SQL,'utf8'));
+for(const who of [owner,otherOwner,master,manager,dayStaff,nightStaff,inactive,leaveStaff,otherStaff]){
+ await db.query('insert into auth.users values($1,$2,now())',[who,who+'@example.invalid']);
+}
+for(const [who,company,role,code,br,active] of [[owner,org,'owner','OWNER',branch,true],[otherOwner,other,'owner','OWNER',otherBranch,true],[manager,org,'incharge','MGR',branch,true],[dayStaff,org,'employee','DAY',branch,true],[nightStaff,org,'employee','NIGHT',branch,true],[inactive,org,'employee','INACTIVE',branch,false],[leaveStaff,org,'employee','LEAVE',branch,true],[otherStaff,other,'employee','OTHER',otherBranch,true]]){
+ await db.query('insert into public.inlist_v2_members(id,org_id,email,auth_id,role,branch_id,employee_code,name,department,designation,enabled) values($1,$2,$3,$1,$4,$5,$6,$6,$7,$8,$9)',[who,company,who+'@example.invalid',role,br,code,'Nursing','Staff Nurse',active]);
+}
+await db.query('insert into public.inlist_v2_developers values($1,true)',[master+'@example.invalid']);
+const td=(await db.query("select (now() at time zone 'Asia/Kolkata')::date::text d")).rows[0].d;
+const date=n=>new Date(Date.parse(td+'T12:00:00Z')+n*86400000).toISOString().slice(0,10),d=date(-2),prev=date(-3);
+let ix=100;
+const roster=(member,work,start,end,label)=>db.query("insert into public.inlist_v2_rosters(id,org_id,member_id,work_date,start_at,end_at,shift_name) values($1,$2,$3,$4,$5,$6,$7)",[uuid(ix++),org,member,work,start,end,label]);
+await roster(dayStaff,d,d+'T08:00:00+05:30',d+'T14:00:00+05:30','Morning');
+await roster(nightStaff,prev,prev+'T20:00:00+05:30',d+'T08:00:00+05:30','Night');
+const punch=(member,at,dir,o=org,br=branch)=>db.query('insert into public.inlist_v2_punches values($1,$2,$3,$4,$5,$6,$7,$8)',[uuid(ix++),o,member,br,at,dir,'biometric','QA'+ix]);
+await punch(dayStaff,d+'T08:15:00+05:30','in');await punch(dayStaff,d+'T08:16:00+05:30','in');await punch(dayStaff,d+'T14:00:00+05:30','out');
+await punch(nightStaff,prev+'T20:00:00+05:30','in');await punch(nightStaff,d+'T08:00:00+05:30','out');
+await punch(inactive,d+'T10:00:00+05:30','in');await punch(otherStaff,d+'T09:00:00+05:30','in',other,otherBranch);
+await db.query("insert into public.inlist_v2_requests(id,org_id,member_id,kind,start_date,end_date,status,details) values($1,$2,$3,'leave',$4,$4,'approved','{\"leave_type\":\"CL\"}')",[uuid(ix++),org,leaveStaff,d]);
+await db.query("insert into public.inlist_v2_records(id,org_id,member_id,kind,data) values($1,$2,$3,'salary','{\"late_grace\":5}')",[uuid(ix++),org,dayStaff]);
+await db.exec(await fs.readFile(new URL('../migrations/20261230173500_dashboard_date_history.sql',import.meta.url),'utf8'));
+const actor=who=>db.query("select set_config('request.jwt.claim.sub',$1,false)",[who||'']);
+const call=async (action,data={},oid=org)=>(await db.query('select public.inlist_v2_dashboard_history($1,$2,$3) r',[oid,action,JSON.stringify(data)])).rows[0].r;
+await actor(owner);await assert.rejects(call('summary',{date:d}),/disabled by Developer/);await assert.rejects(call('developer_save',{enabled:true,expected:false,reason:'QA'}),/Master Developer/);
+await assert.rejects(db.query('update public.inlist_v2_organizations set developer_dashboard_history_enabled=true where id=$1',[org]),/Master Developer/);
+await actor(master);assert.equal((await call('developer_get')).enabled,false);assert.equal((await call('developer_get',{},other)).enabled,false);
+await call('developer_save',{enabled:true,expected:false,reason:'QA permission'});
+await assert.rejects(call('developer_save',{enabled:false,expected:false,reason:'QA stale'}),/Permission changed/);
+await actor(manager);await assert.rejects(call('summary',{date:d}),/Company Owner/);
+await actor(otherOwner);await assert.rejects(call('summary',{date:d}),/Company Owner/);await assert.rejects(call('summary',{date:d},other),/disabled by Developer/);
+await actor(owner);
+const summary=await call('summary',{date:d});
+assert.equal(summary.status_known,false);assert.equal(summary.active,null);assert.equal(summary.inactive,null);
+assert.equal(summary.checked_in,2);assert.equal(summary.checked_out,2);assert.equal(summary.late,1);assert.equal(summary.leave,1);assert.equal(summary.export_allowed,true);
+await assert.rejects(call('list',{date:d,kind:'active'}),/status was not recorded/);
+let res=await call('list',{date:d,kind:'checked_in'});assert.deepEqual(res.rows.map(r=>r.employee_code),['DAY','INACTIVE']);
+assert.equal(new Date(res.rows[0].punch_in).toISOString(),new Date(d+'T08:15:00+05:30').toISOString());
+res=await call('list',{date:d,kind:'checked_out'});assert.deepEqual(res.rows.map(r=>r.employee_code),['DAY','NIGHT']);assert.equal(new Date(res.rows[1].punch_out).toISOString(),new Date(d+'T08:00:00+05:30').toISOString());
+res=await call('list',{date:d,kind:'late'});assert.equal(res.rows[0].late_minutes,15);assert.equal(res.rows[0].beyond_grace,10);
+res=await call('list',{date:d,kind:'leave'});assert.equal(res.rows[0].leave_type,'CL');
+res=await call('export',{date:d,kind:'checked_in'});assert.equal(res.rows.length,2);
+res=await call('export',{date:d,kind:'checked_in',q:'DAY'});assert.equal(res.rows.length,1);
+await assert.rejects(call('export',{date:d,kind:'leave'}),/Report download permission/);
+await assert.rejects(call('summary',{date:date(1)}),/valid date/);
+await assert.rejects(call(null,{date:d}),/Unknown historical/);
+const live=await db.query("select public.inlist_v2_dashboard($1,'summary') r",[org]);assert.equal(live.rows[0].r.history_enabled,true);
+let current=await call('summary',{date:td});assert.equal(current.status_known,true);assert.equal(current.active,4);assert.equal(current.inactive,1);
+await db.query('update public.inlist_v2_members set enabled=false where id=$1',[dayStaff]);
+current=await call('summary',{date:td});assert.equal(current.active,3);assert.equal(current.inactive,2);
+await db.query('update public.inlist_v2_members set staff_trashed_at=now() where id=$1',[inactive]);
+current=await call('summary',{date:td});assert.equal(current.inactive,1);
+res=await call('list',{date:td,kind:'inactive'});assert.equal(res.rows[0].employee_code,'DAY');
+await actor(master);
+await db.query("update public.inlist_v2_organizations set report_export_mode='blocked' where id=$1",[org]);await actor(owner);
+assert.equal((await call('summary',{date:d})).export_allowed,false);await assert.rejects(call('export',{date:d,kind:'checked_in'}),/Report download permission/);
+await actor(master);await call('developer_save',{enabled:false,expected:true,reason:'QA revoke'});await actor(owner);await assert.rejects(call('list',{date:d,kind:'checked_in'}),/disabled by Developer/);
+const g=(await db.query("select has_function_privilege('anon','public.inlist_v2_dashboard_history(uuid,text,jsonb)','execute') anon,has_function_privilege('authenticated','inlist_v2_private.track_dashboard_staff_state()','execute') trigger")).rows[0];assert.equal(g.anon,false);assert.equal(g.trigger,false);
+await db.close();
+console.log('PASS: Owner-only permission, cross-tenant/disabled/report denial, actual normalized duplicate IN and overnight OUT, inactive past staff, leave/late, exact export/date, honest past status, baseline/transition/trash, current dashboard untouched and revocation.');

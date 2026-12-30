@@ -18,8 +18,8 @@ const s={org:null,page:'organizations',data:{organizations:[o]},dataState:{compa
 const h={api,modal:(heading,html,cb)=>{modal={heading,html,cb}},go:async p=>{s.page=p}};
 const dispatch=async a=>{dispatched.push(a)};
 const list=platformCatalog(o).flatMap(x=>x[2]);assert(platformCount(o)>=50);assert.equal(new Set(list.map(x=>x.act)).size,list.length,'All command routes should be distinct');
-assert.match(commandCenterCard(s.dataState.companyDetail),/92 developer controls/);
-await platformAction('platform-center:org',s,h,dispatch);assert.equal((modal.html.match(/data-platform-control/g)||[]).length,92);assert.match(modal.html,/LOCKED/);
+assert.match(commandCenterCard(s.dataState.companyDetail),/93 developer controls/);
+await platformAction('platform-center:org',s,h,dispatch);assert.equal((modal.html.match(/data-platform-control/g)||[]).length,93);assert.match(modal.html,/LOCKED/);
 await platformAction('platform-workflow-email:org',s,h,dispatch);assert.match(modal.html,/Disabled by developer/i);assert.doesNotMatch(modal.html,/name="enabled" checked/);await modal.cb({enabled:true,reason:'QA email permission'});assert.deepEqual(calls.find(x=>x.name==='workflow_email'&&x.d.p_action==='set').d.p_data,{enabled:true,reason:'QA email permission'});
 await platformAction('platform-branch-gate:org',s,h,dispatch);assert.match(modal.html,/name="locked" checked/);await modal.cb({locked:false,reason:'QA rollback'});
 assert.deepEqual(calls.find(x=>x.d.p_action==='branch_gate').d.p_data,{locked:false,reason:'QA rollback'});
@@ -33,4 +33,4 @@ await platformAction('platform-health:org',s,h,dispatch);assert.match(modal.html
 await platformAction('platform-create-company',s,h,dispatch);await modal.cb({name:'QA',owner_email:'qa@example.invalid',reason:'QA rollback'});
 assert(calls.some(x=>x.d.p_action==='company_create'&&x.d.p_org===null));
 for(const a of ['branch_create','staff_invite','policy','feature','health'])assert(calls.some(x=>x.d.p_action===a),a);
-console.log('PASS: 92 distinct command routes; branch gate, creation, staff invitation, policy, feature, picker, health, company creation and audit-reason wiring');
+console.log('PASS: 93 distinct command routes; branch gate, creation, staff invitation, policy, feature, picker, health, company creation and audit-reason wiring');
