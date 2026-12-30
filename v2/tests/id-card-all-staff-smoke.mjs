@@ -1,0 +1,9 @@
+import assert from 'node:assert/strict';import {idCardAction} from '../id-card-action.js';import {platformCatalog} from '../platform.js';import {regionalAllows} from '../regional.js';
+assert(platformCatalog({id:'qa',features:[]}).flatMap(g=>g[2]).some(x=>x.act==='idcard-company:qa'));
+assert(!regionalAllows({data:{regional:true,regional_permissions:['staff','staff_access']}},'idcard-company:qa'));
+const s={org:null,data:{},dataState:{}},calls=[];let modal,p={company:'QA Hospital',card_all:true,download_all:false,card_count:100,download_count:0,total_members:100,version:0};
+const h={api:{rpc:async(n,q)=>{calls.push(q);if(q.p_action==='company_access_get')return p;if(q.p_action==='company_access_set'){assert.equal(q.p_data.expected_version,p.version);assert.equal(q.p_data.confirmed,true);assert.equal(q.p_data.method,'card');assert.equal(q.p_data.enabled,false);p={...p,card_all:false,card_count:0,version:1};return p;}throw Error('Unexpected action');}},modal:(title,html,cb)=>{modal={title,html,cb}}};
+await idCardAction('idcard-company:qa',s,h);assert.match(modal.html,/100 \/ 100 ON/);assert.match(modal.html,/0 \/ 100 ON/);assert.match(modal.html,/idcard-company-set:qa:card/);assert.match(modal.html,/idcard-company-set:qa:download/);
+await idCardAction('idcard-company-set:qa:card',s,h);assert.match(modal.html,/including Owner and future staff/);await assert.rejects(modal.cb({enabled:'off',confirmed:false,reason:'QA'}),/Confirm/);await modal.cb({enabled:'off',confirmed:true,reason:'QA test'});assert.match(modal.html,/ID Card: 0 \/ 100 ON/);assert.equal(calls.filter(x=>x.p_action==='company_access_set').length,1);
+await assert.rejects(idCardAction('idcard-company:qa',{org:'qa',data:{me:{role:'owner'}},dataState:{}},h),/Master Developer/);
+console.log('PASS: All Staff display and independent switches, explicit confirmation, version check, company scope, master only.');

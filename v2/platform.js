@@ -48,6 +48,7 @@ export function platformCatalog(o){
  ['Company & branches','◈',[
   c('Business identity & field locks','Edit company information and protect editable fields.','dev-company-profile:'+id),
   c('Digital ID card branding','Company subtitle and card header colour.','idcard-branding:'+id),
+  c('ID Card & Download · All Staff','Set ID card and download ON/OFF separately for the entire company.','idcard-company:'+id),
   staff('owners'),
   c('GPS & QR punch permissions','Set all-staff defaults and individual GPS / QR redemption permissions independently. Biometric devices are unaffected.','platform-geo-punch:'+id),
   c('Face Scan pilot permissions','Separate staff permissions and Owner enrollment grant. Pilot only.','face-pilot-master:'+id),

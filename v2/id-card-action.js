@@ -41,6 +41,25 @@ export async function idCardAction(act,s,h){
   if(s.org===null)s.dataState.controlOrg=oid;
   await showCard(s,h,oid,mid);return true;
  }
+ if(cmd==='idcard-company'){
+  if(s.org!==null||s.data?.regional||!oid)throw Error('Master Developer required');
+  const r=await call(h,oid,'company_access_get');
+  const total=r.total_members||0;
+  h.modal('ID Card & Download · All Staff', '<div class="notice">Company: '+E(r.company)+' · '+E(total)+' accounts including Owner. All Staff applies to existing and future staff; individual settings can override afterward. Turning ID cards OFF revokes existing public links/QRs.</div><div class="stack" style="margin-top:12px">'+
+    '<div class="listitem"><span>ID Card: '+E(r.card_count)+' / '+E(total)+' ON</span>'+btn('All Staff '+(r.card_all?'ON':'OFF'),'idcard-company-set:'+oid+':card','primary')+'</div>'+
+    '<div class="listitem"><span>Download permission: '+E(r.download_count)+' / '+E(total)+' ON</span>'+btn('All Staff '+(r.download_all?'ON':'OFF'),'idcard-company-set:'+oid+':download','primary')+'</div></div>');
+  return true;
+ }
+ if(cmd==='idcard-company-set'){
+  if(s.org!==null||s.data?.regional||!oid||!['card','download'].includes(mid))throw Error('Master Developer required');
+  const rr=await call(h,oid,'company_access_get'),label=mid==='card'?'ID Card':'Download permission',value=mid==='card'?rr.card_all:rr.download_all;
+  h.modal(label+' · All Staff',form('<div class="notice warning">This replaces individual '+E(label)+' settings for '+E(rr.total_members)+' accounts in '+E(rr.company)+', including Owner and future staff. The other permission is unchanged. '+(mid==='card'?'Turning OFF revokes existing public card links and QR codes.':'Download still requires ID Card ON.')+'</div>'+
+    select('All Staff permission','enabled',[['on','ON for all staff'],['off','OFF for all staff']],value?'on':'off','required')+
+    check('Confirm replacing individual settings for this permission','confirmed',false,'required')+reason(),'Save all staff permissions'),async v=>{
+    if(s.org!==null||s.data?.regional||!v.confirmed||!['on','off'].includes(v.enabled))throw Error('Confirm All Staff change');
+    await call(h,oid,'company_access_set',{method:mid,enabled:v.enabled==='on',confirmed:true,expected_version:rr.version,reason:v.reason});await idCardAction('idcard-company:'+oid,s,h);return false;
+  });return true;
+ }
  if(cmd==='idcard-branding'){
   if(s.org!==null||!oid)throw Error('Developer company profile permission required');
   const b=await call(h,oid,'branding_get');
@@ -51,7 +70,7 @@ export async function idCardAction(act,s,h){
  if(cmd==='idcard-access'){
   if(s.org!==null||s.data?.regional||!r.can_manage_access)throw Error('Master Developer required');
   h.modal('ID Card & Download permissions',form('<p class="muted">'+E(r.card.name+' · '+r.card.employee_code)+'</p>'+check('Enable this employee’s ID card','card_enabled',r.card_enabled!==false)+check('Allow this employee to download ID card','download_allowed',r.download_allowed===true)+'<p class="muted small">OFF hides the staff card and revokes any existing public link or QR. Download permission only works while the card is ON. Master Developer can still view and download.</p>'+reason(),'Save permissions'),async v=>{
-    await call(h,st.oid,'set_access',{member_id:st.mid,card_enabled:!!v.card_enabled,download_allowed:!!v.download_allowed,expected_updated_at:r.metadata?.updated_at||null,reason:v.reason});await showCard(s,h,st.oid,st.mid);return false;
+    await call(h,st.oid,'set_access',{member_id:st.mid,card_enabled:!!v.card_enabled,download_allowed:!!v.download_allowed,expected_updated_at:r.metadata?.updated_at||null,expected_company_version:r.company_access_version,reason:v.reason});await showCard(s,h,st.oid,st.mid);return false;
   });return true;
  }
  if(cmd==='idcard-download'){
