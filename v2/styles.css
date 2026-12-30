@@ -205,3 +205,19 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
  .staff-bottom:has(.staff-nav-qr) button[data-act="nav:requests"]{grid-area:1/4}
  .staff-bottom:has(.staff-nav-qr) button[data-act="nav:profile"]{grid-area:1/5}
 }
+
+/* Quick month navigation. Same interaction and palette on attendance and roster. */
+.cal-month.cal-month-nav{width:auto;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:nowrap;margin-left:auto;min-width:0}
+.cal-month-arrow,.cal-month-label{height:42px;border:1px solid #e4d8f3;border-radius:11px;color:#54228b;background:#f8f3ff;display:grid;place-items:center;padding:0;flex-shrink:0}
+.cal-month-arrow{width:42px}
+.cal-month-arrow svg{width:21px;height:21px}
+.cal-month-label{min-width:96px;padding:0 11px;font-size:15px;font-weight:750;color:#25163c;background:white;white-space:nowrap;line-height:1.2}
+.cal-month-reset{background:#e9e1ff;border-color:#ded0fa;color:#6430ca}
+.cal-month-arrow:hover,.cal-month-label:hover{border-color:#a579e4}
+.cal-month-arrow:disabled{opacity:.36;cursor:not-allowed}
+@media(max-width:480px){
+ .cal-toolbar .cal-month-nav{width:100%;margin-left:0;justify-content:center;gap:7px}
+ .cal-month-arrow,.cal-month-label{height:42px}
+ .cal-month-arrow{width:42px}
+ .cal-month-label{min-width:94px}
+}

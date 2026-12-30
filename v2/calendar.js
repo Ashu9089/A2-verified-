@@ -15,6 +15,22 @@ const tag=(key,kind,label)=>{const v=(kind==='attendance'?ATT:ROST)[key]||['Unkn
 const cap=(kind,k)=>((kind==='attendance'?ATT:ROST)[k]||['','neutral'])[0];
 export function calendarAccess(data,kind){const o=data.org;return !!(o?.features?.includes(kind)&&o.calendar_features?.includes(kind)&&(data.me.role!=='employee'||o.employee_calendar_features?.includes(kind)))}
 const validMonth=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v||'')&&v>='2000-01'&&v<='2100-01';
+export function adjacentCalendarMonth(month,delta){
+ if(!validMonth(month)||![-1,1].includes(delta))return null;
+ const [year,n]=month.split('-').map(Number),d=new Date(Date.UTC(year,n-1+delta,1));
+ const next=d.toISOString().slice(0,7);return validMonth(next)?next:null;
+}
+const currentCalendarMonth=()=>today().slice(0,7);
+const monthLabel=month=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',month:'short',year:'2-digit'}).format(new Date(month+'-01T12:00:00Z'));
+const monthIcon=(kind)=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+({prev:'m15 5-7 7 7 7',next:'m9 5 7 7-7 7',reset:'M4 10V4m0 6h6M4 10a8 8 0 1 1 2 9'}[kind])+'"/></svg>';
+function monthNavigation(kind,month){
+ const button=(direction,label)=>'<button type="button" class="cal-month-arrow'+(direction==='reset'?' cal-month-reset':'')+'" data-act="cal-month:'+kind+':'+direction+'" aria-label="'+label+'" title="'+label+'"'+(direction!=='reset'&&!adjacentCalendarMonth(month,direction==='prev'?-1:1)?' disabled':'')+'>'+monthIcon(direction)+'</button>';
+ return '<div class="cal-month cal-month-nav" role="group" aria-label="Choose calendar month">'+button('prev','Previous month')+'<button type="button" class="cal-month-label" data-act="cal-month-picker:'+kind+'" aria-label="Select month '+E(month)+'" title="Choose another month">'+E(monthLabel(month))+'</button>'+button('next','Next month')+(month!==currentCalendarMonth()?button('reset','Return to current month'):'')+'</div>';
+}
+function setCalendarMonth(c,month){
+ if(!validMonth(month))throw Error('Choose a valid month between January 2000 and January 2100');
+ if(c.month===month)return false;c.month=month;c.key='';c.request=null;c.data=null;c.error=null;c.loading=false;return true;
+}
 export function myCalendarStaff(s,kind){const me=s.data.me,o=s.data.org;if(!calendarAccess(s.data,kind))return [];
 return s.data.members.filter(m=>m.enabled&&(!(me.role==='owner')||m.role!=='owner')&&(m.id===me.id||me.role==='owner'||(o.role_permissions?.[me.role]?.includes(kind)&&!['owner','admin','hr'].includes(m.role)&&((['admin','hr'].includes(me.role)&&m.branch_id===me.branch_id)||(me.role==='incharge'&&m.manager_id===me.id)))))}
 const deptOf=m=>m.department?.trim()||'Unassigned';
@@ -41,7 +57,7 @@ export async function fetchVisibleCalendar(s,api,kind=s.page,accept=()=>true){
  if(c.loading||oldKey!==key)return false;
  try{const data=await api.action('calendar_read',org,{view:kind,month,member_id:member});if(!accept()||s.org!==org||s.page!==kind||c.key!==key||c.month!==month||c.member!==member)return false;c.data=data;c.error=null;return true;}catch{return false;}
 }
-export function changeCalendar(s,el){let kind=el.dataset.calendarKind, prop=el.dataset.calendarField;if(!CAL_KINDS.includes(kind)||!calendarAccess(s.data,kind))return false;const [c,staff]=selected(s,kind);if(prop==='month'&&validMonth(el.value))c.month=el.value;else if(prop==='dept'){c.dept=el.value;if(c.dept&&!staff.some(m=>m.id===c.member&&deptOf(m)===c.dept))c.member=staff.find(m=>deptOf(m)===c.dept)?.id||s.data.me.id;}else if(prop==='member'&&staffOptions(staff,c).some(m=>m.id===el.value)){c.member=el.value;c.staffQuery='';}else return false;c.key='';c.request=null;c.data=null;c.error=null;c.loading=false;return true;}
+export function changeCalendar(s,el){let kind=el.dataset.calendarKind, prop=el.dataset.calendarField;if(!CAL_KINDS.includes(kind)||!calendarAccess(s.data,kind))return false;const [c,staff]=selected(s,kind);if(prop==='month'){if(!validMonth(el.value))return false;return setCalendarMonth(c,el.value);}else if(prop==='dept'){c.dept=el.value;if(c.dept&&!staff.some(m=>m.id===c.member&&deptOf(m)===c.dept))c.member=staff.find(m=>deptOf(m)===c.dept)?.id||s.data.me.id;}else if(prop==='member'&&staffOptions(staff,c).some(m=>m.id===el.value)){c.member=el.value;c.staffQuery='';}else return false;c.key='';c.request=null;c.data=null;c.error=null;c.loading=false;return true;}
 function publishedRoster(d){return d?.published?d:null}
 // Calendar and payroll use published roster duty dates, not raw calendar dates.
 // Server work_date is authoritative; this equivalent fallback supports cached payloads
@@ -108,9 +124,9 @@ function switcher(kind,c){return '<div class="cal-toggle" role="group" aria-labe
 function controls(s,kind,c,staff){const depts=[...new Set(staff.map(deptOf))].sort(),visible=staff.filter(m=>!c.dept||deptOf(m)===c.dept),m=staff.find(m=>m.id===c.member);
 const dataAttr=f=>'data-calendar-kind="'+kind+'" data-calendar-field="'+f+'"';
 let who='';if(staff.length>1||s.data.me.role==='owner'){who='<div class="cal-roster-selector">'+select('Department','cal-dept',[['','All departments'],...depts.map(v=>[v,v])],c.dept,dataAttr('dept'))+'<div data-cal-staff-filter>'+field('Search employee by name or ID','cal-staff-search','search',c.staffQuery||'',dataAttr('staff-search')+' autocomplete="off" maxlength="100" placeholder="Type name or employee ID"')+select('Employee','cal-member',filteredStaffOptions(staff,c),staffOptions(staff,c).some(m=>m.id===c.member)?c.member:'',dataAttr('member')+(staffOptions(staff,c).length?'':' disabled'))+'<small class="muted" data-cal-search-status aria-live="polite">'+staffOptions(staff,c).length+' matching employees</small></div>'+'</div>'+ (kind==='roster'&&visible.length>1?'<div class="cal-staff-list" aria-label="Department staff">'+visible.map(v=>'<button class="cal-person '+(v.id===c.member?'selected':'')+'" data-act="cal-person:'+kind+':'+E(v.id)+'"><span class="avatar">'+E(v.name.slice(0,2).toUpperCase())+'</span><span><strong>'+E(v.name)+'</strong><small>'+E(v.employee_code+' · '+deptOf(v))+'</small></span></button>').join('')+'</div>':'');}
-return who+'<div class="cal-toolbar"><div><h3>'+E(m?.name||'My calendar')+'</h3><p class="muted">'+E(m?.employee_code||'')+(m?' · '+E(deptOf(m)):'')+'</p></div><label class="cal-month">Month<input type="month" aria-label="Select calendar month" value="'+E(c.month)+'" min="2000-01" max="2100-01" '+dataAttr('month')+'></label>'+switcher(kind,c)+'</div>'}
+return who+'<div class="cal-toolbar"><div><h3>'+E(m?.name||'My calendar')+'</h3><p class="muted">'+E(m?.employee_code||'')+(m?' · '+E(deptOf(m)):'')+'</p></div>'+monthNavigation(kind,c.month)+switcher(kind,c)+'</div>'}
 function counts(days,kind){let keys=kind==='attendance'?['present','absent','missed','leave','holiday','off','progress']:['morning','evening','night','general','other','double','leave','off','holiday'];let counts=Object.fromEntries(keys.map(k=>[k,0]));for(const d of days){if(kind==='roster'&&d.types.length){d.types.forEach(k=>counts[k]++);if(d.shifts.length>1)counts.double++}else if(d.status in counts)counts[d.status]++;if(d.holidays.length&&d.status!=='holiday')counts.holiday++}
-return '<div class="cal-summary">'+keys.map(k=>{const v=(kind==='attendance'?ATT:ROST)[k];return '<div class="cal-stat"><span class="cal-swatch cal-'+v[1]+'"></span><div><b>'+counts[k]+'</b><small>'+E(v[0])+'</small></div></div>'}).join('')+'</div><p class="muted small cal-note">'+(kind==='attendance'?'Multiple scans in a two-minute burst count as one. Overnight punches follow the published roster duty date. A missing IN/OUT stays in progress until the duty ends (including its review grace). Completed dates with no punch are absent unless weekly off, holiday or approved leave applies. Holiday dots are counted separately.':'Shift counts are per day per type. Double shifts count once in each of their types; holiday dots are counted separately.')+'</p>'}
+return '<div class="cal-summary">'+keys.map(k=>{const v=(kind==='attendance'?ATT:ROST)[k];return '<div class="cal-stat"><span class="cal-swatch cal-'+v[1]+'"></span><div><b>'+counts[k]+'</b><small>'+E(v[0])+'</small></div></div>'}).join('')+'</div>'}
 function statusTags(d,kind){if(kind==='roster'&&d.types.length)return d.shifts.map(x=>tag(x.type,kind,x.name)).join('');return tag(d.status,kind,kind==='attendance'&&d.status==='present'&&d.corrected?'Present · Corrected':kind==='attendance'&&d.status==='present'&&d.machineReview?'Present · Review':kind==='attendance'&&d.status==='present'&&d.machineInferred?'Present · Auto-paired':d.status==='leave'&&d.leave?'Leave · '+d.leave.leave_type:undefined);}
 function dateGrid(days,kind){const offset=new Date(days[0].date+'T00:00:00Z').getUTCDay();return '<div class="cal-grid">'+['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(n=>'<div class="cal-week">'+n+'</div>').join('')+'<span></span>'.repeat(offset)+days.map(d=>{const v=(kind==='attendance'?ATT:ROST)[d.status]||['','neutral'],split=kind==='roster'&&d.types.length>1?' cal-split':'',marks=d.holidays.length?'<i class="cal-holiday-dot" title="'+E(d.holidays.map(h=>h.title).join(', '))+'"></i>':'',desc=(kind==='roster'&&d.types.length?d.shifts.map(x=>x.name).join(' + '):kind==='attendance'&&d.status==='present'&&d.corrected?'Present · Corrected':kind==='attendance'&&d.status==='present'&&d.machineReview?'Present · Review':kind==='attendance'&&d.status==='present'&&d.machineInferred?'Present · Auto-paired':d.status==='leave'&&d.leave?'Leave · '+d.leave.leave_type:v[0]);return '<button class="cal-cell cal-'+v[1]+split+(d.date===today()?' is-today':'')+'" data-act="cal-date:'+kind+':'+d.date+'" aria-label="'+E(d.date+' · '+desc+(d.holidays.length?' · Holiday':''))+'"><span class="cal-day">'+Number(d.date.slice(-2))+marks+'</span>'+(kind==='roster'&&d.types.length?'<span class="cal-stripes">'+d.shifts.map(x=>'<i class="cal-'+(ROST[x.type]||ROST.other)[1]+'"></i>').join('')+'</span>':'')+'<small>'+E(desc)+'</small></button>'}).join('')+'</div>'}
 const timePair=b=>time(b.start_at)+' – '+time(b.end_at)+(dateOf(b.start_at)!==dateOf(b.end_at)?' (+1 day)':'');
@@ -126,6 +142,17 @@ if(kind==='attendance'){html+='<div class="notice"><strong>Duty date: '+E(d.date
 else {html+=d.shifts.map(x=>'<div class="cal-shift-detail">'+tag(x.type,kind,x.name)+'<strong>'+E(timePair(x))+'</strong><span class="muted">Duty place: '+E(x.place||'Not specified')+'</span><span class="muted small">'+E(d.roster?.published?'Published':'Draft')+'</span></div>').join('')||'<div class="empty">'+E(d.status==='off'?'Weekly off — no duty scheduled.':'No duty shift assigned.')+'</div>';}
 return html+'<div class="row end" style="margin-top:14px">'+btn('Close','close-dialog')+'</div>';}
 export async function handleCalendarAction(act,s,h,{canEdit,editRoster}){const [cmd,kind,arg]=act.split(':');if(!cmd.startsWith('cal-'))return false;if(!CAL_KINDS.includes(kind)||!calendarAccess(s.data,kind))throw Error('Calendar access is not enabled');const [c,staff]=selected(s,kind);
+if(cmd==='cal-month'){
+ const target=arg==='reset'?currentCalendarMonth():adjacentCalendarMonth(c.month,arg==='prev'?-1:arg==='next'?1:0);
+ if(!target)return true;if(setCalendarMonth(c,target))h.render();return true;
+}
+if(cmd==='cal-month-picker'){
+ const oid=s.org,actor=s.data.me.id;
+ h.modal('Choose calendar month',form(field('Month','month','month',c.month,'required min="2000-01" max="2100-01"'),'Show month'),async v=>{
+  if(s.org!==oid||s.data?.me?.id!==actor||s.page!==kind||!calendarAccess(s.data,kind))throw Error('Calendar workspace changed');
+  setCalendarMonth(selected(s,kind)[0],v.month);U.$('#dialog')?.close();h.render();return false;
+ });return true;
+}
 if(cmd==='cal-view'){c.view=arg==='list'?'list':'calendar';h.render();return true;}
 if(cmd==='cal-retry'){c.key='';h.render();return true;}
 if(cmd==='cal-person'){if(!staff.some(m=>m.id===arg))throw Error('Employee access denied');c.member=arg;c.staffQuery='';c.key='';c.request=null;c.data=null;c.error=null;c.loading=false;h.render();return true;}
