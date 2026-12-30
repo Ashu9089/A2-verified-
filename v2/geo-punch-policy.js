@@ -44,7 +44,21 @@ export async function geoPolicyAction(act,s,h){
  h.modal(methodName(method)+' permission · '+m.name,form('<div class="notice">'+E(m.employee_code)+' · '+E(m.name)+'<br>Effective: '+pill(m[method]?'Enabled':'Disabled')+'</div>'+select('Individual permission','mode',[['inherit','Inherit company default'],['allow','Allow'],['deny','Deny']],modeValue(m[method+'_override']))+auditReason(),'Save employee permission'),async v=>{master(s,oid);if(!scope(s,oid)||st!==s.dataState.punchPolicy||!['inherit','allow','deny'].includes(v.mode)||(v.reason||'').trim().length<3)throw Error('Choose permission and enter reason');await rpc(h.api,oid,'save_staff',{member_id:m.id,method,mode:v.mode,reason:v.reason.trim()});await center(s,h,oid,st.q);return false;});return true;
 }
 export async function preflightQrPunch(s,h){if(!qrPunchEnabled(s))throw Error('QR punch redemption is disabled by Developer');const oid=s.org,actor=s.data.me.id;const status=await rpc(h.api,oid,'status');if(status.qr!==true||s.org!==oid||s.data?.me?.id!==actor||!qrPunchEnabled(s))throw Error('QR punch redemption is disabled by Developer');return {oid,actor};}
-export async function submitQrPunch(s,h,v,ctx){if(s.org!==ctx.oid||s.data?.me?.id!==ctx.actor)throw Error('Workspace changed; reopen QR punch');await preflightQrPunch(s,h);if(!['in','out'].includes(v.direction)||!String(v.token||'').trim())throw Error('Enter attendance token and direction');await h.api.action('punch',ctx.oid,{direction:v.direction,token:String(v.token).trim()});}
+export async function submitQrPunch(s,h,v,ctx,acquire=geo){
+ const same=()=>s.org===ctx.oid&&s.data?.me?.id===ctx.actor&&qrPunchEnabled(s);
+ if(!same())throw Error('Workspace changed or QR punch disabled; reopen QR punch');
+ const token=String(v.token||'').trim();
+ if(!token||token.length>512)throw Error('Enter a valid attendance token');
+ if(v.consent!==true)throw Error('Location consent is required for QR attendance');
+ await preflightQrPunch(s,h);if(!same())throw Error('Workspace changed or QR punch disabled');
+ const coords=await acquire();
+ if(!same())throw Error('Workspace changed or QR punch disabled');
+ if(!Number.isFinite(coords?.lat)||!Number.isFinite(coords?.lng)||!Number.isFinite(coords?.accuracy)||coords.accuracy<0)throw Error('A valid browser location is required');
+ await preflightQrPunch(s,h);if(!same())throw Error('Workspace changed or QR punch disabled');
+ const result=await h.api.action('punch',ctx.oid,{token,lat:coords.lat,lng:coords.lng,accuracy:coords.accuracy,consent:true});
+ if(result?.direction==='out'&&same()){clearInterval(s.dataState.shareTimer);s.dataState.shareTimer=null;}
+ return result;
+}
 export async function confirmGeoPunch(s,h,direction,acquire=geo){
  if(!['in','out'].includes(direction)||!geoPunchEnabled(s))throw Error('Mobile GPS punching is disabled by Developer');
  const oid=s.org,actor=s.data.me.id;

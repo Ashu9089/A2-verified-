@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {geoPunchEnabled,qrPunchEnabled,geoPolicyAction,confirmGeoPunch} from '../geo-punch-policy.js';
+import {geoPunchEnabled,qrPunchEnabled,geoPolicyAction,confirmGeoPunch,preflightQrPunch,submitQrPunch} from '../geo-punch-policy.js';
 import {renderScreen,handleAction} from '../modules.js';
 import {platformCatalog} from '../platform.js';
 import {regionalAllows} from '../regional.js';
@@ -16,7 +16,7 @@ await assert.rejects(()=>confirmGeoPunch(s,h,'in'),/disabled/);
 geo=true;await handleAction('punch:in',s,h);assert.match(modal.html,/consent/i);geo=false;await assert.rejects(()=>modal.cb({consent:true}),/disabled/);
 geo=true;await confirmGeoPunch(s,h,'out',async()=>{acquired++;return {lat:25,lng:83}});await modal.cb({consent:true});assert.equal(acquired,1);assert(calls.some(x=>x.n==='punch'&&x.p.direction==='out'));
 data.punch_permissions={geo:false,qr:true};assert.doesNotMatch(renderScreen(s),/data-act="punch:/);assert.match(renderScreen(s),/data-act="qr-punch"/);s.page='attendance';assert.doesNotMatch(renderScreen(s),/data-act="punch:|data-act="qr-punch"/);s.page='dashboard';
-await assert.rejects(()=>handleAction('qr-punch',s,h),/disabled/);qr=true;await handleAction('qr-punch',s,h);qr=false;await assert.rejects(()=>modal.cb({token:'QA',direction:'in'}),/disabled/);qr=true;await modal.cb({token:'QA',direction:'in'});assert(calls.some(x=>x.n==='punch'&&x.p.token==='QA'));
+await assert.rejects(()=>handleAction('qr-punch',s,h),/disabled/);qr=true;await handleAction('qr-punch',s,h);const qrCtx=await preflightQrPunch(s,h),location=async()=>({lat:25,lng:83,accuracy:20});qr=false;await assert.rejects(()=>submitQrPunch(s,h,{token:'QA',consent:true},qrCtx,location),/disabled/);qr=true;await submitQrPunch(s,h,{token:'QA',consent:true},qrCtx,location);assert(calls.some(x=>x.n==='punch'&&x.p.token==='QA'&&x.p.direction===undefined));
 data.org.features=['attendance'];assert(!qrPunchEnabled(s));data.org.features=['attendance','qr'];data.me.developer_blocked_features=['qr'];assert(!qrPunchEnabled(s));delete data.me.developer_blocked_features;
 const d={org:null,data:{regional:false},dataState:{}};
 assert(platformCatalog(data.org).flatMap(x=>x[2]).some(x=>x.act==='platform-geo-punch:ORG'));assert(!regionalAllows({data:{regional:true,regional_permissions:['company_settings']}},'platform-geo-punch:ORG'));
