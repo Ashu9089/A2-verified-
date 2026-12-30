@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {geoPunchDashboard,geoPunchButton} from '../geo-punch-policy.js';
+import {renderScreen} from '../modules.js';
+const user={id:'m',name:'Sample & Nurse',employee_code:'QA1',branch_id:'branch',role:'employee',enabled:true};
+const data={me:user,org:{id:'org',name:'QA',code:'QA',plan:'free',features:['attendance','qr'],calendar_features:[],developer_geo_punch_enabled:false,edit_days:1},members:[user],punches:[],rosters:[],requests:[],records:[],branches:[{id:'branch',name:'Main <Branch>'}]};
+const s={org:'org',data,dataState:{},page:'dashboard'};
+assert.equal(geoPunchDashboard(s),'');assert.doesNotMatch(renderScreen(s),/data-act="punch:/);
+data.org.developer_geo_punch_enabled=true;
+let html=renderScreen(s);assert.match(html,/gps-punch-card/);assert.match(html,/Main &lt;Branch&gt;/);assert.match(html,/data-act="punch:in"/);assert.doesNotMatch(html,/data-act="punch:out"/);assert.match(html,/disabled aria-disabled="true"/);assert.match(html,/Punch Out/);assert.doesNotMatch(html,/Inside Geofence/);
+data.own_punch_state='in';html=renderScreen(s);assert.match(html,/data-act="punch:out"/);assert.doesNotMatch(html,/data-act="punch:in"/);assert.match(html,/Punched in/);assert.match(html,/Punch In/);
+s.page='attendance';html=renderScreen(s);assert.match(html,/gps-actions/);assert.match(html,/data-act="qr-punch"/);
+data.org.developer_geo_punch_enabled=false;html=renderScreen(s);assert.doesNotMatch(html,/gps-actions/);assert.match(html,/data-act="qr-punch"/);
+console.log('PASS: twin punch buttons on dashboard and attendance; one actionable direction; permission hides both; QR preserved and no unverified geofence claim.');
