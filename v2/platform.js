@@ -17,7 +17,7 @@ const policies={
  ot_min:{label:'Minimum overtime minutes',type:'number',min:0,max:1440,hint:'Minimum duration required for an overtime request.'},
  ot_max_dates:{label:'Maximum OT dates per request',type:'number',min:1,max:31,hint:'Maximum number of dates staff can select.'},
  ot_reporting:{label:'Reporting manager OT approval',type:'boolean',hint:'Require reporting manager approval before final review.'},
- handover_required:{label:'Leave handover requirement',type:'boolean',hint:'Require a handover partner for leave.'},
+ handover_required:{label:'Leave handover permissions',type:'boolean',hint:'Company default and individual employee handover ON/OFF.'},
  owner_request_email:{label:'Owner request email copy',type:'boolean',hint:'Allow owner copies in the app; email requires the independent developer email permission.'},
  support_enabled:{label:'Company WhatsApp support visibility',type:'boolean',hint:'Show or hide the developer support contact.'},
  half_day:{label:'Half-day attendance policy',type:'halfday',hint:'Set worked-hours percentages and effective date.'}

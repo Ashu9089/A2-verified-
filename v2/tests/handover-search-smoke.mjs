@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict';
+import {leaveRangeDays} from '../leave-handover.js';
 import {handleAction} from '../modules.js';
 const calls=[], actions=[];
-let modal,listener;
+let modal,listener,required=true;
 const search={value:'',addEventListener:(name,fn)=>{assert.equal(name,'input');listener=fn;}};
 const peer={innerHTML:'',value:'',disabled:false};
 const status={textContent:''};
 const f={isConnected:true,querySelector:q=>({'[name="handover_search"]':search,'[name="partner_id"]':peer,'#handover-search-status':status}[q]||null)};
 globalThis.document={querySelector:q=>q==='#modal-form'?f:null};
 const s={org:'qa',data:{org:{handover_required:true},me:{role:'employee',id:'self',leave_types:['CL']},members:[{id:'bad',employee_code:'B2',name:'Other department',enabled:true}],requests:[]},dataState:{}};
-const h={api:{rpc:async(n,p)=>{calls.push({n,p});if(n==='leave_center')return {managed:false};assert.equal(n,'handover_colleagues');return {profile_ready:true,rows:p.p_q==='missing'?[]:[{id:'good',name:'Eligible <Nurse>',employee_code:'QA11'}]};},action:async(n,o,v)=>actions.push({n,o,v})},modal(t,html,cb){modal={t,html,cb}}};
+const h={api:{rpc:async(n,p)=>{calls.push({n,p});if(n==='leave_center')return {managed:false};assert.equal(n,'handover_colleagues');return {required,profile_ready:true,rows:!required?[]:p.p_q==='missing'?[]:[{id:'good',name:'Eligible <Nurse>',employee_code:'QA11'}]};},action:async(n,o,v)=>actions.push({n,o,v})},modal(t,html,cb){modal={t,html,cb}}};
 await handleAction('request:leave',s,h);
 assert.match(modal.html,/Find colleague by Employee ID or name/);assert.match(modal.html,/Eligible &lt;Nurse&gt;/);assert.doesNotMatch(modal.html,/Other department/);
 search.value='missing';listener();await new Promise(r=>setTimeout(r,230));assert.match(status.textContent,/No matching/);assert(!peer.disabled);assert.equal(calls.at(-1).p.p_q,'missing');
@@ -16,3 +17,6 @@ search.value='QA11';listener();await new Promise(r=>setTimeout(r,230));assert.ma
 const v={start_date:'2030-01-01',end_date:'2030-01-01',leave_type:'CL',reason:'QA request',handover_search:'QA11'};
 await assert.rejects(modal.cb(v),/Select an eligible/);await modal.cb({...v,partner_id:'good'});assert.equal(actions[0].v.partner_id,'good');assert(!('handover_search' in actions[0].v));
 console.log('PASS leave application only shows server eligible colleagues, searches by name/ID, handles no match, blocks missing required partner, omits search text from submitted request.');
+
+required=false;await handleAction('request:leave',s,h);assert.doesNotMatch(modal.html,/Handover colleague|Handover details|Find colleague|Leave cannot be requested|A date already requested|Available leave:/);assert.match(modal.html,/Total: 1 calendar day/);await modal.cb({...v,partner_id:'good',handover:'old'});assert(!('partner_id' in actions.at(-1).v));assert(!('handover' in actions.at(-1).v));
+assert.equal(leaveRangeDays('2026-12-30','2027-01-02'),4);assert.equal(leaveRangeDays('2027-01-05','2027-01-04'),0);assert.equal(leaveRangeDays('2027-01-01','2027-01-01'),1);console.log('PASS disabled fields, clean form, inclusive cross-year date range');

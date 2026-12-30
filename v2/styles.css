@@ -239,3 +239,5 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 .face-pilot-status{font-weight:750;color:#49258d}
 
 .more-policy-footer{padding:22px 12px 28px;text-align:center;color:var(--muted,#666);font-size:13px}.more-policy-footer a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+
+.leave-range-total{padding:9px 12px;border-radius:10px;background:#eee5fa;color:#4c1e86;font-weight:650;font-size:14px;text-align:center}
