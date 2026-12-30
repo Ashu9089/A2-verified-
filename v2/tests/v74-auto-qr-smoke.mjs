@@ -17,7 +17,7 @@ function setup({loc=()=>coords,result={ok:true,direction:'in',source:'qr'},befor
  return {s,h,dep,calls,events,notices,dlg,label,get actionCount(){return actionCount},get stopped(){return stopped},get scans(){return scans}};
 }
 let x=setup();
-const nav=navFor(x.s.data,false);let html=staffBottomHtml(nav,x.s,'dashboard');assert.match(html,/class="staff-nav-qr" data-act="qr-punch"/);assert.match(html,/staff-floating-clock/);
+const nav=navFor(x.s.data,false);let html=staffBottomHtml(nav,x.s,'dashboard');assert.match(html,/class="staff-nav-qr" data-act="qr-punch"/);assert.doesNotMatch(html,/staff-floating-clock/);
 x.s.data.punch_permissions.qr=false;assert.doesNotMatch(staffBottomHtml(nav,x.s,'dashboard'),/staff-nav-qr/);await assert.rejects(openAutoQrScanner(x.s,x.h,x.dep),/disabled/);
 x=setup();await openAutoQrScanner(x.s,x.h,x.dep);await pause();
 assert.equal(x.actionCount,1);assert.equal(x.scans,1);assert.equal(x.stopped,1);assert.deepEqual(x.calls[0],['punch','org',{token,...coords,consent:true}]);assert.deepEqual(x.events,['modal','location','camera','play','scan','stop','location','punch','reload']);assert.match(x.notices[0],/IN successful/);

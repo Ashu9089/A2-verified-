@@ -6,7 +6,7 @@ const s={org:'org',dataState:{},data:{org:{features:['attendance','qr','profile'
 const nav=navFor(s.data,false);
 assert.deepEqual(staffMobileNav(nav,s).map(x=>x[1]),['Home','Attendance','QR Scan','Requests','Profile']);
 assert.match(staffBottomHtml(nav,s,'dashboard',new Date('2026-12-31T00:00:00Z')),/data-act="qr-punch"/);
-const floating={};updateStaffClock({querySelector:q=>q==='[data-staff-floating-time]'?floating:null},new Date('2026-12-31T00:00:00Z'));assert.match(floating.textContent,/5:30:00 AM/);
+const dashboardTime={};updateStaffClock({querySelector:q=>q==='[data-staff-time]'?dashboardTime:null},new Date('2026-12-31T00:00:00Z'));assert.match(dashboardTime.textContent,/5:30 AM/);assert.doesNotMatch(staffBottomHtml(nav,s,'dashboard'),/staff-floating-clock/);
 let apiCalls=[],status={qr:true},direction='in';
 const h={api:{rpc:async()=>status,action:async(...args)=>{apiCalls.push(args);return {direction,source:'qr',ok:true}}},modal:(title,html,cb)=>{h.lastModal={title,html,cb}}};
 await handleAction('qr-punch',s,h);assert(h.lastModal.html.includes('automatically'));assert(h.lastModal.html.includes('name="consent"'));assert(!h.lastModal.html.includes('name="direction"'));

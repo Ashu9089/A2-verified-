@@ -175,27 +175,21 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 
 @media(max-width:760px) and (pointer:coarse){.gps-actions{justify-items:center;gap:10px}.gps-action{width:min(100%,132px);aspect-ratio:1;border-radius:50%;min-height:0;padding:10px 6px;gap:5px}.gps-action-active{background:linear-gradient(145deg,#774bff,#3420b3);border:3px solid #926cff;box-shadow:0 0 0 3px #e4dcff,0 9px 14px #4f2edb40;color:#fff}.gps-action-disabled{background:#f0f0fa;border:3px solid #fff;box-shadow:0 5px 10px #8581b023;color:#5e6382}.gps-action-icon{width:31px;height:31px;background:none!important}.gps-action-icon svg{width:29px;height:29px}.gps-action small{display:none}.gps-action strong{font-size:clamp(13px,4vw,17px)}}
 
-/* Live IST clock occupies its own navigation row; keep content clear below. */
+/* Classic staff navigation; the clock stays only in the dashboard time card. */
 @media(max-width:760px){
-.mobile-bottom.staff-bottom{flex-wrap:wrap;gap:3px 5px;padding-top:5px}
-.staff-bottom .staff-floating-clock{flex:0 0 100%;display:flex;align-items:center;justify-content:center;gap:7px;font-size:11px;line-height:1.4;color:#4d4272;font-variant-numeric:tabular-nums;min-height:20px}
-.staff-bottom .staff-floating-clock span{height:auto;font-size:10px;font-weight:700;letter-spacing:.06em;background:#e9e4fb;border-radius:8px;padding:2px 6px}
-.staff-bottom .staff-floating-clock strong{font-size:13px;color:#221957}
-.staff-bottom button{min-width:0;flex:1 1 0;font-size:clamp(10px,2.8vw,12px);white-space:nowrap}
-#main:has(+.staff-bottom){padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+ .mobile-bottom.staff-bottom{gap:3px 5px;padding-top:5px}
+ .staff-bottom button{min-width:0;flex:1 1 0;font-size:clamp(10px,2.8vw,12px);white-space:nowrap}
+ #main:has(+.staff-bottom){padding-bottom:calc(92px + env(safe-area-inset-bottom,0px))}
 }
-
-/* Preserve the classic light staff navigation; only QR has a raised circular action.
-   The centered live clock and existing active/inactive navigation colors stay unchanged. */
 @media(max-width:760px) and (pointer:coarse){
  .mobile-bottom.staff-bottom:has(.staff-nav-qr){
   display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;overflow:visible;
  }
- .staff-bottom:has(.staff-nav-qr) .staff-floating-clock{grid-area:1/1/2/-1;margin-bottom:15px}
- .staff-bottom .staff-nav-qr{position:relative;align-content:end;min-height:64px;font-weight:700}
- .staff-bottom .staff-nav-qr>span{position:absolute;top:-13px;left:50%;transform:translateX(-50%);display:grid;place-items:center;width:53px;height:53px;border-radius:50%;border:3px solid #fbfaff;background:linear-gradient(145deg,#8961ff,#562de0 55%,#3420b3);color:#fff;box-shadow:0 3px 12px #562de04d}
+ .staff-bottom .staff-nav-qr{position:relative;align-content:end;min-height:56px;font-weight:700;overflow:visible;z-index:1}
+ /* The circle's center is ABOVE the dock's top edge, not in a clock row. */
+ .staff-bottom .staff-nav-qr>span{position:absolute;top:-43px;left:50%;transform:translateX(-50%);display:grid;place-items:center;width:60px;height:60px;border-radius:50%;border:4px solid #fbfaff;background:linear-gradient(145deg,#8961ff,#562de0 55%,#3420b3);color:#fff;box-shadow:0 0 0 2px #ded7ff,0 6px 15px #562de04d}
  .staff-bottom .staff-nav-qr svg{width:28px;height:28px}
- #main:has(+.staff-bottom .staff-nav-qr){padding-bottom:calc(135px + env(safe-area-inset-bottom,0px))}
+ #main:has(+.staff-bottom .staff-nav-qr){padding-bottom:calc(126px + env(safe-area-inset-bottom,0px))}
 }
 .qr-auto-panel{display:grid;gap:12px;text-align:center}
 .qr-auto-status{color:#53477a;font-weight:700;font-size:14px;min-height:22px}
@@ -205,9 +199,9 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 .qr-auto-frame{position:absolute;inset:17%;border:3px solid #fff;border-radius:15px;box-shadow:0 0 0 80px #13132266;pointer-events:none}
 .qr-auto-panel[data-error="true"] .qr-auto-status{color:#b83d4c}
 @media(max-width:760px) and (pointer:coarse){
- .staff-bottom:has(.staff-nav-qr) button[data-act="nav:dashboard"]{grid-area:2/1}
- .staff-bottom:has(.staff-nav-qr) button[data-act="nav:attendance"]{grid-area:2/2}
- .staff-bottom:has(.staff-nav-qr) .staff-nav-qr{grid-area:2/3}
- .staff-bottom:has(.staff-nav-qr) button[data-act="nav:requests"]{grid-area:2/4}
- .staff-bottom:has(.staff-nav-qr) button[data-act="nav:profile"]{grid-area:2/5}
+ .staff-bottom:has(.staff-nav-qr) button[data-act="nav:dashboard"]{grid-area:1/1}
+ .staff-bottom:has(.staff-nav-qr) button[data-act="nav:attendance"]{grid-area:1/2}
+ .staff-bottom:has(.staff-nav-qr) .staff-nav-qr{grid-area:1/3}
+ .staff-bottom:has(.staff-nav-qr) button[data-act="nav:requests"]{grid-area:1/4}
+ .staff-bottom:has(.staff-nav-qr) button[data-act="nav:profile"]{grid-area:1/5}
 }
