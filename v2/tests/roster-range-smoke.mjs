@@ -41,3 +41,6 @@ await modals[0].cb({mode:mode.value,from:from.value,through:through.value,type:'
 assert.match(modals[1].html,/9 duty records/);assert.equal(calls.length,0);
 await modals[1].cb({confirmed:true});assert.equal(calls.length,1);assert.equal(calls[0].p_data.from,'2027-01-01');assert.equal(calls[0].p_data.through,'2027-01-09');assert.equal(calls[0].p_data.type,'night');assert.match(modals[2].html,/9 duty dates saved/);
 console.log('PASS: selected-month defaults, December to January changes, exact January 1–9 range, 9-date single-staff confirmation and one mocked save');
+
+// V62: roster tools disclose the same server-side lock before editing.
+assert.match(modals[0].html,/Approved Shift Swap duties are protected/);
