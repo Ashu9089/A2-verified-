@@ -1,3 +1,4 @@
+import {openAutoQrScanner,useMobileQrScanner} from './staff-qr-scanner.js';
 import {ownerQRContent,ownerQRAction,qrSourceCard,punchSourceLabel} from './owner-qr.js';
 import {renderStaffHome} from "./staff-home.js";
 import {geoPunchButton,geoPunchDashboard,geoPunchEnabled,qrPunchEnabled,geoPolicyAction,confirmGeoPunch,preflightQrPunch,submitQrPunch} from './geo-punch-policy.js';
@@ -356,6 +357,7 @@ export async function handleAction(act,s,h){const {modal,run,reload,go,render,ap
  if(cmd==='manual-punch'){modal('Manual attendance entry',form(select('Employee','member_id',staffOpts(s,'attendance'),'','required')+field('Punch date','date','date',today(),'required max="'+today()+'"')+field('Punch time (IST)','time','time','','required')+select('Direction','direction',['in','out'],'in')+textarea('Reason','reason','','required minlength="3"')+'<div class="notice">Allowed edit window: '+org(s).edit_days+' days. This adds a new audited punch; it does not silently overwrite existing punches.</div>','Save punch'),async v=>submit('manual_punch',{...v,punch_at:isodate(v.date,v.time)}));return}
  if(await ownerQRAction(act,s,h))return;
  if(cmd==='qr-punch'){
+  if(useMobileQrScanner()){await openAutoQrScanner(s,h);return;}
   const qrContext=await preflightQrPunch(s,h);
   modal('Attendance QR scan',form('<div class="notice">Scan the current workplace QR or type its token on your computer. IN or OUT is determined automatically by the server from your attendance status. Your current location must be inside the assigned branch geofence.</div>'+field('QR attendance token','token','text','','required maxlength="512" autocomplete="off" placeholder="Type / paste token"')+'<div class="row">'+btn('Scan with camera','qr-scan')+'</div><video id="qr-video" playsinline muted autoplay hidden style="width:100%;max-height:240px"></video>'+check('I consent to use my location for this QR punch.','consent',false,'required'),'Get location & submit'),async v=>{
    const result=await submitQrPunch(s,h,v,qrContext);

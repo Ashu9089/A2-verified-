@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {openAutoQrScanner,checkScanLocation,attendanceToken,useMobileQrScanner} from '../staff-qr-scanner.js';
+import {staffBottomHtml} from '../staff-home.js';
+import {navFor,handleAction} from '../modules.js';
+const token='12345678-1234-1234-1234-123456789abc';
+const coords={lat:25,lng:83,accuracy:20},outside={lat:25.1,lng:83,accuracy:20};
+const pause=()=>new Promise(r=>setTimeout(r,25));
+function setup({loc=()=>coords,result={ok:true,direction:'in',source:'qr'},beforeAction,decode=()=>[{rawValue:token}],status=true}={}){
+ const s={org:'org',dataState:{},data:{org:{features:['attendance','qr','profile']},me:{id:'emp',branch_id:'main',role:'employee',enabled:true},branches:[{id:'main',lat:25,lng:83,radius_m:100}],punch_permissions:{geo:false,qr:true},punches:[],requests:[]}};
+ const calls=[],events=[],notices=[];let locationCount=0,scans=0,stopped=0,actionCount=0;
+ const label={textContent:''},hint={hidden:true},video={srcObject:null,play:async()=>{events.push('play')}},view={hidden:true,querySelector:()=>video};
+ const panel={isConnected:true,dataset:{},querySelector:q=>({'.qr-auto-status':label,'.qr-auto-view':view,'.qr-auto-hint':hint}[q])};
+ const dlg=new EventTarget();Object.assign(dlg,{open:true,querySelector:()=>panel,close(){this.open=false;this.dispatchEvent(new Event('close'));}});
+ const doc=new EventTarget();Object.assign(doc,{hidden:false,querySelector:()=>dlg});
+ const h={modal:(title,html)=>{assert.match(html,/Checking your location/);assert.doesNotMatch(html,/type="submit"/);events.push('modal')},api:{rpc:async()=>({qr:status}),action:async(...v)=>{calls.push(v);events.push('punch');actionCount++;if(beforeAction)await beforeAction();return result}},reload:async()=>events.push('reload')};
+ const dep={doc,acquire:async()=>{events.push('location');return loc(++locationCount,dlg)},media:{getUserMedia:async()=>{events.push('camera');return {getTracks:()=>[{stop:()=>{events.push('stop');stopped++;}}]}}},decoder:async()=>async()=>{events.push('scan');scans++;return decode();},toast:t=>notices.push(t)};
+ return {s,h,dep,calls,events,notices,dlg,label,get actionCount(){return actionCount},get stopped(){return stopped},get scans(){return scans}};
+}
+let x=setup();
+const nav=navFor(x.s.data,false);let html=staffBottomHtml(nav,x.s,'dashboard');assert.match(html,/class="staff-nav-qr" data-act="qr-punch"/);assert.match(html,/staff-floating-clock/);
+x.s.data.punch_permissions.qr=false;assert.doesNotMatch(staffBottomHtml(nav,x.s,'dashboard'),/staff-nav-qr/);await assert.rejects(openAutoQrScanner(x.s,x.h,x.dep),/disabled/);
+x=setup();await openAutoQrScanner(x.s,x.h,x.dep);await pause();
+assert.equal(x.actionCount,1);assert.equal(x.scans,1);assert.equal(x.stopped,1);assert.deepEqual(x.calls[0],['punch','org',{token,...coords,consent:true}]);assert.deepEqual(x.events,['modal','location','camera','play','scan','stop','location','punch','reload']);assert.match(x.notices[0],/IN successful/);
+x=setup({result:{ok:true,direction:'out',source:'qr'}});await openAutoQrScanner(x.s,x.h,x.dep);await pause();assert.match(x.notices[0],/OUT successful/);
+x=setup({loc:()=>outside});await openAutoQrScanner(x.s,x.h,x.dep);assert.match(x.label.textContent,/outside/);assert(!x.events.includes('camera'));assert.equal(x.actionCount,0);
+x=setup({loc:()=>{throw Error('Permission denied')}});await openAutoQrScanner(x.s,x.h,x.dep);assert.match(x.label.textContent,/denied/);assert(!x.events.includes('camera'));
+x=setup({loc:n=>n===1?coords:outside});await openAutoQrScanner(x.s,x.h,x.dep);await pause();assert.equal(x.actionCount,0);assert.match(x.label.textContent,/outside/);
+x=setup({loc:(n,dlg)=>{if(n===2)dlg.close();return coords;}});await openAutoQrScanner(x.s,x.h,x.dep);await pause();assert.equal(x.actionCount,0);assert.equal(x.stopped,1);
+x=setup({status:false});await openAutoQrScanner(x.s,x.h,x.dep);assert(!x.events.includes('camera'));assert(!x.events.includes('location'));
+x=setup({decode:()=>[{rawValue:'https://example.com'}]});await openAutoQrScanner(x.s,x.h,x.dep);await pause();assert.equal(x.actionCount,0);assert.match(x.label.textContent,/valid IN-LIST/);x.dlg.close();assert.equal(x.stopped,1);
+x=setup({result:{ok:false}});await openAutoQrScanner(x.s,x.h,x.dep);await pause();assert.equal(x.actionCount,1);assert.match(x.label.textContent,/not confirmed/);assert.equal(x.notices.length,0);
+assert.equal(attendanceToken(' '+token+' '),token);assert.equal(attendanceToken('other'),null);
+assert.throws(()=>checkScanLocation(x.s,{...coords,accuracy:101}),/Precise/);
+assert(!useMobileQrScanner());
+console.log('V74 mobile floating QR: location-first, automatic single submission, OUT, geofence, cancellation, invalid token and error tests passed');
+// The locally bundled fallback decodes the actual owner's QR encoder in memory.
+globalThis.self=globalThis;
+await import('../vendor/jsqr-1.4.0.js');
+const {drawQR}=await import('../qr.js'),width=320,pixels=new Uint8ClampedArray(width*width*4),raster={width,height:width};
+const rasterCtx={fillStyle:'white',fillRect(x,y,w,h){const v=this.fillStyle==='black'?0:255;for(let j=y;j<y+h;j++)for(let i=x;i<x+w;i++){const n=(j*width+i)*4;pixels[n]=pixels[n+1]=pixels[n+2]=v;pixels[n+3]=255;}}};raster.getContext=()=>rasterCtx;drawQR(raster,token);assert.equal(globalThis.jsQR(pixels,width,width).data,token);
+delete globalThis.self;delete globalThis.jsQR;
+console.log('Bundled fallback decodes actual generated QR token');
