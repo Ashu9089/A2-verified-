@@ -49,7 +49,7 @@ export function platformCatalog(o){
   c('Business identity & field locks','Edit company information and protect editable fields.','dev-company-profile:'+id),
   c('Digital ID card branding','Company subtitle and card header colour.','idcard-branding:'+id),
   staff('owners'),
-  c('Mobile GPS punch permission','Enable or disable GPS punches separately from biometric devices and QR attendance.','platform-geo-punch:'+id,o.developer_geo_punch_enabled===true?'ON':'OFF'),
+  c('GPS & QR punch permissions','Set all-staff defaults and individual GPS / QR redemption permissions independently. Biometric devices are unaffected.','platform-geo-punch:'+id),
   c('Branch directory & geofences','Inspect location, radius and field locks for each branch.','platform-branches:'+id),
   c('Create a new branch','Developer can add a branch even when owner creation is locked.','platform-branch-add:'+id),
   c('Lock new branch creation','Block or permit company owners to create further branches.','platform-branch-gate:'+id,o.developer_branch_creation_locked?'LOCKED':'OPEN'),
