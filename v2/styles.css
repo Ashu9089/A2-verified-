@@ -282,3 +282,5 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 .mp-company-name{font-size:15px;overflow-wrap:anywhere}
 .mp-company small{font-size:10px;color:#82758e}.mp-chevron{margin-left:auto;color:#aa9bb8}
 .mobile-profile>.card{min-width:0;width:100%}
+
+.mp-actions button:only-child{grid-column:1/-1}

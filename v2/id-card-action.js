@@ -1,4 +1,5 @@
 import * as U from './ui.js';
+import {makeIdCardPng} from './id-card-download.js';
 import {renderIdCard,paintIdCardQR,cardShareUrl} from './id-card-render.js';
 const {E,btn,field,textarea,select,check,form,today,toast}=U;
 const call=(h,oid,action,data={})=>h.api.rpc('id_card',{p_org:oid,p_action:action,p_data:data});
@@ -17,6 +18,8 @@ async function showCard(s,h,oid,mid){
   else controls=btn('Share ID card','idcard-visibility','primary')+'<p class="muted small">Create an optional public link and QR. No account information beyond the identity card is exposed.</p>';
  }else if(r.can_revoke&&r.is_shared)controls+='<div class="notice">This staff card has an active share link. Authorized Developer can revoke access.</div>'+btn('Revoke public link','idcard-revoke','danger');
  else if(own&&!r.sharing_allowed)controls+='<div class="notice warning">Public link sharing is locked by Developer.</div>';
+ if(r.can_manage_access&&s.org===null&&!s.data?.regional)controls+='<div class="notice"><strong>Staff card: '+(r.card_enabled===false?'OFF':'ON')+'</strong> · Download permission: '+(r.download_allowed?'ON':'OFF')+'</div>'+btn('ID Card & Download permissions','idcard-access','primary');
+ if(r.can_download===true)controls+=btn('Download ID card (PNG)','idcard-download','primary');
  if(r.can_edit)controls+='<div class="row">'+btn('Edit ID card details','idcard-edit','primary')+(s.org===null?btn('Edit official profile','dev-staff-profile:'+mid):'')+btn('Profile photo','photo-view:staff:'+oid+':'+mid)+'</div>';
  h.modal(r.card.role==='owner'?'Owner identity card':'Employee identity card',renderIdCard(r.card,link)+'<div class="idc-card-controls">'+controls+'</div>');
  paintIdCardQR(document.querySelector('#dialog'),link);
@@ -45,6 +48,22 @@ export async function idCardAction(act,s,h){
  }
  const st=stateFor(s),r=st.record,link=cardShareUrl(r.share_token);
  if(cmd==='idcard-back'){await showCard(s,h,st.oid,st.mid);return true;}
+ if(cmd==='idcard-access'){
+  if(s.org!==null||s.data?.regional||!r.can_manage_access)throw Error('Master Developer required');
+  h.modal('ID Card & Download permissions',form('<p class="muted">'+E(r.card.name+' · '+r.card.employee_code)+'</p>'+check('Enable this employee’s ID card','card_enabled',r.card_enabled!==false)+check('Allow this employee to download ID card','download_allowed',r.download_allowed===true)+'<p class="muted small">OFF hides the staff card and revokes any existing public link or QR. Download permission only works while the card is ON. Master Developer can still view and download.</p>'+reason(),'Save permissions'),async v=>{
+    await call(h,st.oid,'set_access',{member_id:st.mid,card_enabled:!!v.card_enabled,download_allowed:!!v.download_allowed,expected_updated_at:r.metadata?.updated_at||null,reason:v.reason});await showCard(s,h,st.oid,st.mid);return false;
+  });return true;
+ }
+ if(cmd==='idcard-download'){
+  if(r.can_download!==true)throw Error('ID card download not permitted');
+  // Recheck permission on server at click time, never export cached card data.
+  const latest=await call(h,st.oid,'download',{member_id:st.mid});
+  if(s.dataState.idCard!==st||s.org!==null&&(s.org!==st.oid||s.data?.me?.id!==st.mid))throw Error('Card workspace changed');
+  const blob=await makeIdCardPng(latest.card,latest.share_token);
+  if(s.dataState.idCard!==st||s.org!==null&&(s.org!==st.oid||s.data?.me?.id!==st.mid))throw Error('Card workspace changed');
+  U.download('IN-LIST_ID_'+String(latest.card.employee_code||'card').replace(/[^a-z0-9_-]/gi,'_')+'.png',blob,'image/png');return true;
+ }
+
  if(cmd==='idcard-visibility'){
   if(!r.can_share||!st.own)throw Error('Only the cardholder may enable their public link');
   h.modal('Share my digital ID card',form('<div class="notice warning">Anyone with the link or QR may see your company, name, employee ID, job details and profile photo, plus issue/validity dates if set. You can revoke the link at any time. Email/mobile and blood group are private unless you explicitly include them.</div>'+

@@ -24,7 +24,7 @@ export function renderMobileProfile(s,{branchName,managerName,lockNotice='',supp
  +'<div class="mp-title"><h1>My Profile</h1><span>EMPLOYEE ACCOUNT</span></div>'
  +'<section class="mp-hero"><div class="mp-identity"><button class="mp-photo" data-act="'+E(photoAct)+'" type="button" aria-label="Profile photo">'+avatarHtml(profilePhotoRecord(s,'staff'),m.name)+'<span class="mp-camera">'+icon('camera')+'</span></button>'
  +'<div class="mp-identity-text"><h2>'+E(m.name)+'</h2><p>'+E(m.employee_code)+' · '+E(title(m.role))+'</p><span class="mp-verified">'+icon('check')+' Verified account</span></div></div>'
- +'<div class="mp-actions"><button type="button" class="mp-edit" data-act="profile-edit">'+icon('edit')+' Edit profile</button><button type="button" class="mp-id" data-act="staff-id">'+icon('card')+' Employee ID card</button></div></section>'
+ +'<div class="mp-actions"><button type="button" class="mp-edit" data-act="profile-edit">'+icon('edit')+' Edit profile</button>'+(s.data.id_card_permissions?.enabled!==false?'<button type="button" class="mp-id" data-act="staff-id">'+icon('card')+' Employee ID card</button>':'')+'</div></section>'
  +'<section class="mp-panel"><h3>'+icon('person')+' Personal details</h3>'+lockNotice
  +item('mail','Email',m.email,'<span class="mp-email-verified">'+icon('check')+' Verified</span>')
  +item('phone','Phone',m.phone||'Not added')+item('case','Designation',m.designation)+item('dept','Department',m.department)+'</section>'
