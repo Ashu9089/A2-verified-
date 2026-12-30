@@ -83,6 +83,7 @@ async function checkService(resume=true,strict=false){
   if(!oid){const next=result.organizations||[],changed=JSON.stringify(next)!==JSON.stringify(pickerStatus);pickerStatus=next;serviceStatus=null;if(changed&&!snap)renderPicker();}
   else{
    serviceStatus=result;
+   if(snap?.org&&typeof result.geo_punch_enabled==='boolean'&&snap.org.developer_geo_punch_enabled!==result.geo_punch_enabled){snap.org.developer_geo_punch_enabled=result.geo_punch_enabled;if(!dialog.open&&!result.maintenance)patchLiveScreen();}
    if(result.maintenance){if(dialog.open)dialog.close();if(dataState.shareTimer){clearInterval(dataState.shareTimer);dataState.shareTimer=null;API.action('location_stop',oid).catch(()=>{});}snap=null;}
    if(JSON.stringify(oldNotice)!==JSON.stringify(result.announcement)){marqueePaused=false;updateBanner();}
   }
