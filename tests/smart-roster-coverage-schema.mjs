@@ -1,0 +1,70 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');const db=new PGlite();
+const u=n=>'10000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const org=u(1),foreign=u(2),branch=u(3),otherBranch=u(4),owner=u(10),uid=u(100),incharge=u(11),chargeUid=u(101),staffUid=u(102);
+await db.exec(`
+create role anon;create role authenticated;create schema auth;create schema inlist_v2_private;
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('app.uid',true),'')::uuid$$;
+create function inlist_v2_private.verified_email() returns text language sql stable as $$select current_setting('app.email',true)$$;
+create function inlist_v2_private.assert_workspace_available(uuid) returns void language sql as $$select$$;
+create table public.inlist_v2_organizations(id uuid primary key,active bool default true,archived_at timestamptz,suspended_at timestamptz,features text[] default '{roster}',calendar_features text[] default '{roster}',edit_days int default 10);
+create table public.inlist_v2_branches(id uuid primary key,org_id uuid);
+create table public.inlist_v2_members(id uuid primary key,org_id uuid,auth_id uuid,email text,name text,employee_code text,role text,branch_id uuid,department text,designation text,manager_id uuid,enabled bool default true,suspended bool default false,staff_trashed_at timestamptz,blocked bool default false);
+create table public.inlist_v2_rosters(id uuid primary key default gen_random_uuid(),org_id uuid,member_id uuid,work_date date,start_at timestamptz,end_at timestamptz,shift_name text,published bool,is_weekly_off bool,shift_blocks jsonb,unique(org_id,member_id,work_date));
+create table public.inlist_v2_requests(org_id uuid,member_id uuid,kind text,status text,details jsonb,start_date date,end_date date);
+create table public.inlist_v2_audit(org_id uuid,actor uuid,action text,details jsonb);
+create function inlist_v2_private.management_allowed(a public.inlist_v2_members,f text) returns boolean language sql as $$select not a.blocked$$;
+create function inlist_v2_private.member_feature_allowed(a public.inlist_v2_members,f text) returns boolean language sql as $$select not a.blocked$$;
+create function inlist_v2_private.can_manage(a public.inlist_v2_members,m public.inlist_v2_members,f text) returns boolean language sql as $$select a.org_id=m.org_id and (a.role='owner' or m.manager_id=a.id)$$;
+create table inlist_v2_private.flags(org uuid,enabled bool);
+create function inlist_v2_private.hr_extension_enabled(o uuid,k text) returns bool language sql stable as $$select enabled from inlist_v2_private.flags where org=o$$;
+create function inlist_v2_private.notify(uuid,uuid,text,text) returns void language sql as $$select$$;
+insert into public.inlist_v2_organizations(id) values('${org}'),('${foreign}');
+insert into public.inlist_v2_branches values('${branch}','${org}'),('${otherBranch}','${foreign}');
+insert into inlist_v2_private.flags values('${org}',true),('${foreign}',true);
+insert into public.inlist_v2_members(id,org_id,auth_id,email,name,employee_code,role,branch_id,department,designation) values
+('${owner}','${org}','${uid}','owner@example.invalid','Owner','OWNER','owner','${branch}','Management','Owner'),
+('${incharge}','${org}','${chargeUid}','charge@example.invalid','Incharge','IC','incharge','${branch}','Management','Incharge'),
+('${u(60)}','${foreign}',null,'foreign@example.invalid','Foreign','RMO6','employee','${otherBranch}','RMO','Doctor');
+`);
+for(let i=0;i<5;i++)await db.query('insert into public.inlist_v2_members(id,org_id,auth_id,email,name,employee_code,role,branch_id,department,designation,manager_id) values($1,$2,$3,$4,$5,$6,\'employee\',$7,\'RMO\',\'Doctor\',$8)',[u(20+i),org,i===0?staffUid:null,`r${i}@example.invalid`,`RMO ${i+1}`,`RMO${i+1}`,branch,incharge]);
+const migration=n=>readFileSync(new URL('../supabase/migrations/'+n,import.meta.url),'utf8');
+await db.exec(migration('20261226190500_roster_bulk_import.sql'));
+await db.exec(migration('20261231124500_smart_roster_coverage.sql'));
+const sign=(a,email)=>db.query("select set_config('app.uid',$1,false),set_config('app.email',$2,false)",[a,email]);
+await sign(uid,'owner@example.invalid');
+const day=(await db.query("select ((now() at time zone 'Asia/Kolkata')::date+8-extract(isodow from (now() at time zone 'Asia/Kolkata')::date)::int)::text d")).rows[0].d;
+const add=(d,n)=>new Date(Date.parse(d+'T00:00Z')+86400000*n).toISOString().slice(0,10);
+const config={branch_id:branch,department:'RMO',designation:'Doctor',place:'Hospital',from:day,through:add(day,13),morning:1,evening:1,night:1,night2:1,general:0, morning_start:'08:00',morning_end:'14:00',evening_start:'14:00',evening_end:'20:00',night_start:'20:00',night_end:'02:00',night2_start:'02:00',night2_end:'08:00',max_minutes:360,continuous_min:1,weekly_off:true};
+const rpc=async(action,data={},o=org)=>(await db.query('select public.inlist_v2_smart_roster_coverage($1,$2,$3::jsonb) result',[o,action,JSON.stringify({config,...data})])).rows[0].result;
+let p=await rpc('preview');console.log('initial',p.plan.length,p.coverage.reduce((n,r)=>n+r.gap,0),p.clock_gaps.length,p.proposed_off,p.missing_off);
+assert.equal(p.eligible_staff,5);assert.equal(p.coverage.reduce((n,r)=>n+r.gap,0),0);assert.equal(p.clock_gaps.length,1);assert.equal((Date.parse(p.clock_gaps[0].end_at)-Date.parse(p.clock_gaps[0].start_at))/3600000,2);assert.equal(p.plan.filter(r=>!r.is_weekly_off).length,56);
+for(const r of p.plan.filter(r=>!r.is_weekly_off))assert.equal((Date.parse(r.end_at)-Date.parse(r.start_at))/3600000,6);
+for(const mid of new Set(p.plan.map(r=>r.member_id))){const rows=p.plan.filter(r=>r.member_id===mid&&!r.is_weekly_off).sort((a,b)=>Date.parse(a.start_at)-Date.parse(b.start_at));for(let i=1;i<rows.length;i++)assert(Date.parse(rows[i].start_at)-Date.parse(rows[i-1].end_at)>=11*3600000);assert.equal(new Set(rows.map(r=>r.date)).size,rows.length)}
+assert.equal(p.proposed_off,10);assert.equal(p.missing_off,0);assert.equal((await db.query('select count(*)::int n from public.inlist_v2_rosters')).rows[0].n,0);
+// The first midnight window is covered by a published previous date night block, not a fabricated punch/shift.
+const prev=add(day,-1),priorStart=prev+'T20:00:00+05:30',priorEnd=day+'T02:00:00+05:30';
+await db.query("insert into public.inlist_v2_rosters(org_id,member_id,work_date,start_at,end_at,shift_name,published,is_weekly_off,shift_blocks) values($1,$2,$3,$4,$5,'Night',true,false,$6::jsonb)",[org,u(20),prev,priorStart,priorEnd,JSON.stringify([{type:'night',place:'Hospital',start_at:priorStart,end_at:priorEnd}])]);
+const month=await rpc('preview',{config:{...config,through:add(day,30)}});
+assert.equal(month.coverage.length,124);assert.equal(month.coverage.reduce((n,r)=>n+r.gap,0),0);assert.equal(month.clock_gaps.length,0);assert.equal(month.proposed_off,20);assert.equal(month.missing_off,0);
+assert.equal(month.plan.filter(r=>!r.is_weekly_off).length,124);
+await db.query('delete from public.inlist_v2_rosters where work_date=$1',[prev]);
+const shorter=await rpc('preview',{config:{...config,through:day,night2:0,night:0,morning:1,evening:0,continuous_min:0}});
+assert.equal(shorter.clock_gaps.length,0);assert.equal(shorter.plan.length,1);
+await assert.rejects(rpc('preview',{config:{...config,night_end:'08:00'}}),/hours limit/);
+await assert.rejects(rpc('preview',{config:{...config,branch_id:otherBranch}}),/outside company/);
+await assert.rejects(rpc('save',{confirmed:true,preview_hash:'wrong'}),/changed/);
+await assert.rejects(rpc('save',{confirmed:true,preview_hash:p.preview_hash,published:true}),/Unresolved/);
+await sign(staffUid,'r0@example.invalid');await assert.rejects(rpc('preview'),/permission/);
+await sign(chargeUid,'charge@example.invalid');assert.equal((await rpc('preview')).eligible_staff,5);
+await sign(uid,'owner@example.invalid');
+await db.query("insert into public.inlist_v2_requests values($1,$2,'leave','approved','{}',$3,$3)",[org,u(20),day]);
+await assert.rejects(rpc('save',{confirmed:true,preview_hash:p.preview_hash}),/changed/);
+p=await rpc('preview');assert(!p.plan.some(r=>r.member_id===u(20)&&r.date===day));
+const q=await rpc('save',{confirmed:true,preview_hash:p.preview_hash,published:false});assert.equal(q.saved,p.plan.length);
+assert.equal((await db.query('select count(*)::int n from public.inlist_v2_rosters where published')).rows[0].n,0);
+let again=await rpc('preview');assert(!again.plan.some(r=>p.plan.some(a=>a.member_id===r.member_id&&a.date===r.date)));
+await db.query('update inlist_v2_private.flags set enabled=false where org=$1',[org]);await assert.rejects(rpc('preview'),/not enabled/);
+const acl=(await db.query("select has_function_privilege('anon','public.inlist_v2_smart_roster_coverage(uuid,text,jsonb)','execute') anon,has_function_privilege('authenticated','public.inlist_v2_smart_roster_coverage(uuid,text,jsonb)','execute') auth")).rows[0];assert.deepEqual(acl,{anon:false,auth:true});
+console.log('PASS coverage: 5 RMO, 56 six-hour duties, midnight gap, rest, WO, scope, stale preview, approved leave, draft save, preservation, permissions.');await db.close();

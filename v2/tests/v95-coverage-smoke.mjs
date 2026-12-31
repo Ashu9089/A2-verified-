@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {smartRosterAction,smartRosterButton,coverageConfig,nextFullMonth} from '../smart-roster.js';
+const dates=nextFullMonth(),s={org:'org',data:{me:{id:'actor',role:'owner',enabled:true},org:{features:['roster'],calendar_features:['roster']},branches:[{id:'branch',code:'MAIN',name:'Main'}],members:[{enabled:true,department:'RMO',designation:'Doctor'}]},dataState:{}};
+let modal,calls=[],reload=false;
+const cfg={...dates,branch_id:'branch',department:'RMO',designation:'Doctor',place:'Hospital',morning:1,evening:1,night:1,night2:1,general:0,morning_start:'08:00',morning_end:'14:00',evening_start:'14:00',evening_end:'20:00',night_start:'20:00',night_end:'02:00',night2_start:'02:00',night2_end:'08:00',general_start:'10:00',general_end:'19:00',max_minutes:360,continuous_min:1,weekly_off:true};
+const p={eligible_staff:5,coverage:[{date:dates.from,shift:'Night 2',target:1,existing:0,suggested:1,gap:0}],clock_gaps:[{start_at:dates.from+'T00:00:00+05:30',end_at:dates.from+'T02:00:00+05:30',covered:0,target:1,gap:1}],continuous_min:1,proposed_off:1,missing_off:0,plan:[{date:dates.from,employee_code:'QA1',name:'QA <RMO>',shift:'Night 2',start_at:dates.from+'T02:00:00+05:30',end_at:dates.from+'T08:00:00+05:30'},{date:dates.from,employee_code:'QA2',name:'QA2',shift:'Weekly Off',is_weekly_off:true}],preview_hash:'hash'};
+const h={modal:(title,html,cb)=>modal={title,html,cb},reload:()=>{reload=true},api:{rpc:async(name,body)=>{calls.push({name,body});return body.p_action==='preview'?p:{saved:2,published:false}}}};
+assert.match(smartRosterButton(s),/Coverage planner/);assert.equal(smartRosterButton(s,false),'');
+await smartRosterAction('smart-roster-coverage-open',s,h);assert.match(modal.html,/RMO/);assert.match(modal.html,/Night 2/);assert.match(modal.html,/Maximum duty minutes/);assert.match(modal.html,/Minimum staff at every clock time/);
+assert.equal(coverageConfig(cfg).night2,1);assert.throws(()=>coverageConfig({...cfg,night_end:'08:00'}),/hours limit/);
+assert.throws(()=>coverageConfig({...cfg,night2_end:'02:00'}),/hours limit/);
+assert.throws(()=>coverageConfig({...cfg,morning:0,evening:0,night:0,night2:0}),/1–600/);
+await modal.cb(cfg);assert.equal(calls[0].name,'smart_roster_coverage');assert.match(modal.html,/1 uncovered time intervals/);assert.match(modal.html,/direct publication is blocked/);assert.match(modal.html,/QA &lt;RMO&gt;/);
+await modal.cb({confirmed:true,published:true});assert.equal(calls.at(-1).body.p_data.published,false);assert.equal(reload,true);
+await smartRosterAction('smart-roster-open',s,h);assert.match(modal.html,/Classic|flexible hours/);
+console.log('PASS V95: mobile-friendly form fields, custom windows, clock gap and weekly-off review, draft-only guard, classic route.');
