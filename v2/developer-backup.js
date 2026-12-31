@@ -6,12 +6,13 @@ export const BACKUP_TABLES_V2=Object.freeze([...BACKUP_TABLES,'inlist_v2_private
 export const BACKUP_TABLES_V3=Object.freeze([...BACKUP_TABLES_V2,'inlist_v2_private.billing_settings','inlist_v2_private.billing_invoices','inlist_v2_private.staff_lifecycle','inlist_v2_private.support_tickets','inlist_v2_private.support_ticket_replies']);
 export const BACKUP_TABLES_V4=Object.freeze([...BACKUP_TABLES_V3,'inlist_v2_private.hr_extension_permissions','inlist_v2_private.recruitment_vacancies','inlist_v2_private.recruitment_candidates','inlist_v2_private.branch_transfers']);
 export const BACKUP_TABLES_V5=Object.freeze([...BACKUP_TABLES_V4,'inlist_v2_private.careers_publications','inlist_v2_private.careers_applications']);
+export const BACKUP_TABLES_V6=Object.freeze([...BACKUP_TABLES_V5,'inlist_v2_private.directory_nodes']);
 const magic=enc.encode('INLIST-BACKUP-V1\n'),iterations=600000,MAX=48*1024*1024;
 function mustCrypto(){if(!globalThis.crypto?.subtle)throw Error('Secure browser required (HTTPS)');}
 async function keyFor(password,salt){mustCrypto();const base=await crypto.subtle.importKey('raw',enc.encode(password),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);}
 export function validateBackup(data,org){
- if(data?.format!=='inlist-company-backup'||![1,2,3,4,5].includes(data.version)||!data.company_id||(org&&data.company_id!==org)||!data.tables||!data.row_counts)throw Error('Invalid company backup');
- const expected=data.version===5?BACKUP_TABLES_V5:data.version===4?BACKUP_TABLES_V4:data.version===3?BACKUP_TABLES_V3:data.version===2?BACKUP_TABLES_V2:BACKUP_TABLES;const entries=Object.entries(data.tables);if(entries.length!==expected.length||Object.keys(data.row_counts).length!==entries.length||expected.some(k=>!Object.hasOwn(data.tables,k)))throw Error('Incomplete backup; no file will be saved');
+ if(data?.format!=='inlist-company-backup'||![1,2,3,4,5,6].includes(data.version)||!data.company_id||(org&&data.company_id!==org)||!data.tables||!data.row_counts)throw Error('Invalid company backup');
+ const expected=data.version===6?BACKUP_TABLES_V6:data.version===5?BACKUP_TABLES_V5:data.version===4?BACKUP_TABLES_V4:data.version===3?BACKUP_TABLES_V3:data.version===2?BACKUP_TABLES_V2:BACKUP_TABLES;const entries=Object.entries(data.tables);if(entries.length!==expected.length||Object.keys(data.row_counts).length!==entries.length||expected.some(k=>!Object.hasOwn(data.tables,k)))throw Error('Incomplete backup; no file will be saved');
  for(const [name,values] of entries)if(!Array.isArray(values)||data.row_counts[name]!==values.length)throw Error('Incomplete backup table: '+name);
  const company=data.tables['public.inlist_v2_organizations'];
  if(company.length!==1||company[0].id!==data.company_id||company[0].code!==data.company_code)throw Error('Company does not match backup');
@@ -64,6 +65,9 @@ export function recoveryPreview(data,target){
    if(Object.hasOwn(r,'branch_id'))ref(r,'branch_id',branches,group,false,group.endsWith('_audit'));
   }
  }
+ const dir=priv('directory_nodes').filter(object),dirById=new Map();
+ for(const r of dir){ref(r,'member_id',members,'directory_nodes',true);ref(r,'parent_id',members,'directory_nodes');if(dirById.has(r.member_id))issue('directory_nodes','duplicate directory member');dirById.set(r.member_id,r);}
+ for(const r of dir){const seen=new Set([r.member_id]);let parent=r.parent_id,depth=1;while(parent!=null){if(seen.has(parent)){issue('directory_nodes','directory cycle');break;}if(!dirById.has(parent)){issue('directory_nodes','unresolved directory parent');break;}if(++depth>8){issue('directory_nodes','hierarchy exceeds eight levels');break;}seen.add(parent);parent=dirById.get(parent).parent_id;}}
  for(const r of priv('staff_lifecycle').filter(object))ref(r,'member_id',members,'staff_lifecycle',true);
  const vacancies=ids(priv('recruitment_vacancies')),candidates=ids(priv('recruitment_candidates'));
  for(const r of priv('careers_publications').filter(object)){ref(r,'vacancy_id',vacancies,'careers_publications',true);if(r.published!==false||Object.hasOwn(r,'token'))issue('careers_publications','unsafe active public vacancy link');}
@@ -113,7 +117,7 @@ function recoveryHtml(data,target){
  table(['Archived data','Count'],Object.entries(p.attachments).map(([k,n])=>[E(({docs:'Documents',photos:'Photos',chatImages:'Chat images',signed:'Signed receipts',payroll:'Salary / payslip records'})[k]),E(n)]))+
  (p.issues.length?table(['Blocking consistency issue','Count'],p.issues.map(x=>[E(x.label),E(x.count)])):'')+
  (p.warnings.length?table(['Historical links to review','Count'],p.warnings.map(x=>[E(x.label),E(x.count)])):'')+
- '<p><strong>Excluded from the logical archive:</strong> passwords and authentication, active QR/share tokens, live location, global/cross-company data, connector credentials, transient queues, schema/platform settings and external files. The manifest version identifies which tables are covered: V1 has 40, V2 has 41, V3 has 46, and V4 has 50, and V5 has 52, including recruitment publications (links revoked), applicant CVs and branch transfer history. Confidential employee feedback is excluded to protect reporter identity; platform database recovery is separate.</p>'+
+ '<p><strong>Excluded from the logical archive:</strong> passwords and authentication, active QR/share tokens, live location, global/cross-company data, connector credentials, transient queues, schema/platform settings and external files. The manifest version identifies which tables are covered: V1 has 40, V2 has 41, V3 has 46, and V4 has 50, V5 has 52, and V6 has 53 including owner-curated directory hierarchy, recruitment publications (links revoked), applicant CVs and branch transfer history. Confidential employee feedback is excluded to protect reporter identity; platform database recovery is separate.</p>'+
  table(['Table','Archive rows'],p.rows.map(([k,n])=>[E(k.split('.').pop()),E(n)]));
 }
 async function saveEncrypted(file,name){U.download(name,file,'application/octet-stream');}

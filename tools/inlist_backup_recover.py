@@ -29,8 +29,8 @@ def unlock(raw, password):
     except (InvalidTag, UnicodeError, json.JSONDecodeError) as exc:
         raise ValueError("Incorrect backup passphrase or damaged archive") from exc
     tables, counts = data.get("tables"), data.get("row_counts")
-    if (data.get("format") != "inlist-company-backup" or data.get("version") not in (1,2,3,4,5)
-        or not isinstance(tables, dict) or len(tables) != ({1:40,2:41,3:46,4:50,5:52}.get(data.get("version"),0))
+    if (data.get("format") != "inlist-company-backup" or data.get("version") not in (1,2,3,4,5,6)
+        or not isinstance(tables, dict) or len(tables) != ({1:40,2:41,3:46,4:50,5:52,6:53}.get(data.get("version"),0))
         or not isinstance(counts, dict) or set(tables) != set(counts)
         or any(not isinstance(rows, list) or counts[k] != len(rows)
                for k, rows in tables.items())):

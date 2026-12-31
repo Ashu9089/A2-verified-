@@ -32,3 +32,5 @@ python tools/inlist_backup_recover.py saved-file.inlistbak
 The script prompts for the backup passphrase and checks authentication plus row counts. For a
 reviewed recovery only, add `--output recover.json` to create a local plaintext JSON file
 (no overwrite). Keep that file on a protected, encrypted disk. This does not restore into Supabase.
+
+Manifest V6 includes the owner-curated directory hierarchy (53 tables). Versions V1–V5 remain supported. Directory placement is display-only, separate from manager and approval routing.

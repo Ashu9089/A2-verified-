@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {ensureCompanyDirectory,renderCompanyDirectory,companyDirectoryAction} from '../company-directory.js';
+const owner={id:'own',name:'QA Owner',designation:'Owner',department:'Management'},lead={id:'lead',name:'QA Lead',department:'Nursing',designation:'Incharge',children:1},staff={id:'staff',name:'QA Staff',department:'Nursing',designation:'Nurse',children:0};
+const s={org:'org',page:'directory',data:{org:{name:'QA Company'},me:{id:'own',role:'owner'}},dataState:{}};
+let calls=[],rendered=0;
+const api={rpc:async(name,{p_org,p_action,p_data})=>{assert.equal(name,'company_directory');assert.equal(p_org,'org');calls.push([p_action,p_data]);if(p_action==='children')return {root:owner,owner:true,people:3,rows:p_data.parent_id==='lead'?[staff]:[lead],more:false};if(p_action==='edit')return {rows:[{...lead,updated_at:'now',active:true}],more:false};throw Error(p_action)}};
+const h={api,render:()=>rendered++};await ensureCompanyDirectory(s,api,h.render);
+let html=renderCompanyDirectory(s);assert.match(html,/QA Owner/);assert.match(html,/QA Lead/);assert.doesNotMatch(html,/QA Staff/);assert.match(html,/Add person/);
+await companyDirectoryAction('directory-toggle:lead',s,h);html=renderCompanyDirectory(s);assert.match(html,/QA Staff/);assert.match(html,/Add under QA Lead/);
+await companyDirectoryAction('directory-toggle:lead',s,h);assert.doesNotMatch(renderCompanyDirectory(s),/QA Staff/);
+await companyDirectoryAction('directory-edit',s,h);assert.match(renderCompanyDirectory(s),/Remove/);assert.match(renderCompanyDirectory(s),/Move/);
+s.data.me={id:'peer',role:'employee'};api.rpc=async()=>({root:owner,owner:false,people:2,rows:[lead],more:false});await ensureCompanyDirectory(s,api,h.render);assert.doesNotMatch(renderCompanyDirectory(s),/Add person|Edit hierarchy/);await assert.rejects(companyDirectoryAction('directory-add:root',s,h),/Owner permission/);
+console.log('PASS directory UI: owner vs employee, tree expansion, edit, tenant cache.');

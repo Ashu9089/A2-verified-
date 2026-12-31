@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
-import {BACKUP_TABLES,BACKUP_TABLES_V2,BACKUP_TABLES_V3,BACKUP_TABLES_V4,BACKUP_TABLES_V5,encryptBackup,decryptBackup,recoveryPreview,developerBackupAction} from '../developer-backup.js';
+import {BACKUP_TABLES,BACKUP_TABLES_V2,BACKUP_TABLES_V3,BACKUP_TABLES_V4,BACKUP_TABLES_V5,BACKUP_TABLES_V6,encryptBackup,decryptBackup,recoveryPreview,developerBackupAction} from '../developer-backup.js';
 const org='test-company',code='IN-SYNTH',member='staff',branch='main',target={id:org,code,name:'Synthetic'};
 const tables=Object.fromEntries(BACKUP_TABLES.map(k=>[k,[]])),add=(k,...rows)=>tables[k].push(...rows);
 add('public.inlist_v2_organizations',{id:org,code});
@@ -71,3 +71,9 @@ assert.equal(BACKUP_TABLES_V5.length,52);
 const d5=await decryptBackup(await encryptBackup(v5,password),password);assert.deepEqual(recoveryPreview(d5,target).issues,[]);
 d5.tables['inlist_v2_private.careers_publications'][0].published=true;assert.ok(recoveryPreview(d5,target).issues.some(x=>x.label.includes('careers_publications')));
 console.log('PASS: V5 publication and applicant records, active public capability blocked');
+
+const v6=structuredClone(v5);v6.version=6;for(const k of BACKUP_TABLES_V6)if(!v6.tables[k]){v6.tables[k]=[];v6.row_counts[k]=0;}
+v6.tables['inlist_v2_private.directory_nodes']=[{org_id:org,member_id:member,parent_id:null}];v6.row_counts['inlist_v2_private.directory_nodes']=1;
+assert.equal(BACKUP_TABLES_V6.length,53);const d6=await decryptBackup(await encryptBackup(v6,password),password);assert.deepEqual(recoveryPreview(d6,target).issues,[]);
+d6.tables['inlist_v2_private.directory_nodes'][0].parent_id=member;assert.ok(recoveryPreview(d6,target).issues.some(x=>x.label.includes('directory_nodes')));
+console.log('PASS: V6 directory hierarchy and cycle check');
