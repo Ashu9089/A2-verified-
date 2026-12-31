@@ -53,6 +53,18 @@ export async function chatAction(act,s,h){const [cmd,id,arg]=act.split(':');if(c
  return false;
 }
 
+// History stores only a contact identifier; recheck current chat access before opening it.
+export async function restoreChatPeer(s,h,peerId,employeeCode){
+ if(s.page!=='chat'||!s.org||!employeeCode)throw Error('Conversation unavailable');
+ const x=state(s),r=await action(s,h,'chat_contacts',{q:employeeCode,after:''});
+ if(!same(s,x))throw Error('Workspace changed');
+ x.contactSeq=(x.contactSeq||0)+1;
+ const peer=(r.rows||[]).find(m=>m.id===peerId);
+ if(!peer)throw Error('Conversation unavailable');
+ x.rows=r.rows||[];x.flags=r.flags||{};x.loaded=true;x.query=employeeCode;x.next=r.next;x.after='';
+ await chatAction('chat-contact:'+peerId,s,h);
+ return true;
+}
 const adminRpc=(h,oid,act,data={})=>h.api.rpc('chat_admin',{p_org:oid,p_action:act,p_data:data});
 const master=s=>{if(s.org!==null||s.data?.regional)throw Error('Master Developer required')};
 const settings=(p)=>Object.keys(names).map(k=>E(names[k])+': '+pill(p[k]===false?'Disabled':'Enabled')).join(' ');
