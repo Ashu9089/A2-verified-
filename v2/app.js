@@ -268,4 +268,4 @@ setInterval(()=>{if(snap&&org&&!document.hidden){if(page==='dashboard')updateDas
 
 setInterval(()=>{if(snap&&org&&page==='profile'&&!dialog.open&&!serviceDialog.open&&!document.hidden)ensureProfilePhotos(state,API,renderApp)},60000);
 
-window.matchMedia?.('(max-width:760px) and (pointer:coarse)')?.addEventListener?.('change',()=>{if(snap&&org&&['dashboard','profile'].includes(page)&&!dialog.open)renderApp();});
+window.matchMedia?.('(max-width:760px) and (pointer:coarse)')?.addEventListener?.('change',()=>{if(snap&&org&&['dashboard','profile','attendance','roster'].includes(page)&&!dialog.open)renderApp();});
