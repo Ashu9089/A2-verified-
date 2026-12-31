@@ -16,7 +16,30 @@ export const money=v=>currencyFormatter.format(Number(v)||0);
 export const mins=v=>Math.floor((Number(v)||0)/60)+'h '+((Number(v)||0)%60)+'m';
 export const brand=()=>'<div class="brand"><span class="brand-mark">IN</span><div>IN-LIST<small>WORKFORCE MANAGEMENT</small></div></div>';
 export const btn=(label,action,cls='')=>'<button type="button" class="btn '+E(cls)+'" data-act="'+E(action)+'">'+E(label)+'</button>';
-export const field=(label,name,type='text',value='',extra='')=>'<label>'+E(label)+'<input name="'+E(name)+'" type="'+E(type)+'" value="'+E(value)+'" '+extra+'></label>';
+const passwordIcon=hidden=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>'+(hidden?'':'<path d="M3 3l18 18"/>')+'</svg>';
+export const field=(label,name,type='text',value='',extra='')=>type==='password'
+ ?'<div class="password-field"><label>'+E(label)+'<input data-password-field name="'+E(name)+'" type="password" value="" autocapitalize="none" spellcheck="false" autocorrect="off" '+extra+'></label><button type="button" class="password-toggle" data-act="password-toggle" data-password-label="'+E(String(label).toLowerCase())+'" aria-label="Show '+E(String(label).toLowerCase())+'" title="Show '+E(String(label).toLowerCase())+'" aria-pressed="false">'+passwordIcon(true)+'</button></div>'
+ :'<label>'+E(label)+'<input name="'+E(name)+'" type="'+E(type)+'" value="'+E(value)+'" '+extra+'></label>';
+function setPasswordVisibility(input,button,show){
+ if(!input?.hasAttribute('data-password-field')||!button)return false;
+ const focused=globalThis.document?.activeElement===input,start=input.selectionStart,end=input.selectionEnd;
+ input.type=show?'text':'password';
+ const label=(show?'Hide ':'Show ')+(button.dataset.passwordLabel||'password');
+ button.setAttribute('aria-label',label);button.setAttribute('title',label);button.setAttribute('aria-pressed',String(show));
+ button.innerHTML=passwordIcon(!show);
+ if(focused&&start!==null&&end!==null)try{input.setSelectionRange(start,end)}catch{}
+ return true;
+}
+export function togglePassword(button){
+ const field=button?.closest('.password-field'),input=field?.querySelector('input[data-password-field]');
+ return setPasswordVisibility(input,button,input?.type==='password');
+}
+export function maskPasswordFields(root=globalThis.document,{clear=false}={}){
+ for(const input of root?.querySelectorAll?.('input[data-password-field]')||[]){
+  if(clear)input.value='';
+  if(input.type!=='password')setPasswordVisibility(input,input.closest('.password-field')?.querySelector('.password-toggle'),false);
+ }
+}
 export const select=(label,name,opts,value='',extra='')=>'<label>'+E(label)+'<select name="'+E(name)+'" '+extra+'>'+opts.map(o=>{const [v,t]=Array.isArray(o)?o:[o,title(o)];return '<option value="'+E(v)+'" '+(String(v)===String(value)?'selected':'')+'>'+E(t)+'</option>'}).join('')+'</select></label>';
 export const textarea=(label,name,value='',extra='')=>'<label>'+E(label)+'<textarea name="'+E(name)+'" '+extra+'>'+E(value)+'</textarea></label>';
 export const check=(label,name,checked=false,extra='')=>'<label class="check"><input type="checkbox" name="'+E(name)+'" '+(checked?'checked':'')+' '+extra+'>'+E(label)+'</label>';

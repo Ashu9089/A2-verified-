@@ -139,7 +139,7 @@ export async function developerBackupAction(act,s,h){
      const name='INLIST-'+String(data.company_code).replace(/[^a-zA-Z0-9_-]/g,'_')+'-'+String(data.created_at).slice(0,10)+'-'+data.backup_id.slice(0,8)+'.inlistbak';
      await saveEncrypted(blob,name);f.reset();if(progress)progress.textContent='Verified encrypted file prepared. Check Downloads and keep an offline copy.';toast('Encrypted backup download started');return false;
     }catch(e){if(progress)progress.textContent='No backup downloaded.';throw e;}
-    finally{for(const el of f.querySelectorAll('input[type=password]'))el.value='';v.password='';v.repeat='';}
+    finally{for(const el of f.querySelectorAll('input[data-password-field]'))el.value='';v.password='';v.repeat='';}
    });return true;
  }
  const target=s.dataState.companyDetail?.company?.id===id?s.dataState.companyDetail.company:s.data?.organizations?.find(x=>x.id===id);

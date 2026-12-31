@@ -392,3 +392,13 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
  .v91-list-day{display:flex;gap:10px;align-items:center;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:white;color:var(--ink);padding:10px 8px;min-width:0}
  .v91-list-day>span:nth-child(2){flex:1;min-width:0}.v91-list-day b,.v91-list-day small{display:block}.v91-list-day small{font-size:11px;color:var(--muted);overflow-wrap:anywhere}.v91-list-selected{background:#f4e8fd;outline:1px solid #ba89ee;outline-offset:-1px;border-radius:9px;}
 }
+
+/* V93: local password visibility; default masked, independent eye per field. */
+.password-field{position:relative;min-width:0;width:100%}
+.password-field label{min-width:0}
+.password-field input[data-password-field]{width:100%;min-width:0;padding-right:52px}
+.password-toggle{position:absolute;right:4px;bottom:3px;width:42px;height:40px;display:grid;place-items:center;padding:0;border:0;border-radius:9px;background:transparent;color:#70548f;cursor:pointer}
+.password-toggle:hover,.password-toggle[aria-pressed="true"]{background:#f3eafb;color:#6d28c2}
+.password-toggle svg{width:21px;height:21px;pointer-events:none}
+.password-toggle:focus-visible{outline:2px solid #a77de0;outline-offset:-2px}
+.password-field input::-ms-reveal,.password-field input::-ms-clear{display:none}
