@@ -34,3 +34,25 @@ reviewed recovery only, add `--output recover.json` to create a local plaintext 
 (no overwrite). Keep that file on a protected, encrypted disk. This does not restore into Supabase.
 
 Manifest V6 includes the owner-curated directory hierarchy (53 tables). Versions V1–V5 remain supported. Directory placement is display-only, separate from manager and approval routing.
+
+### Multipart backups (V94)
+Keep the original single-file format for snapshots within 40 MiB. For larger
+company exports, choose **Encrypted parts** in Full company backup. One
+consistent V6 snapshot (53 tables, same exclusions) is encrypted locally as
+up to 30 independent 4 MiB plaintext parts (120 MiB total). A fresh Master
+Developer session and sufficient safe database headroom are required. The
+server stores a private, short-lived encrypted stage, never the user passphrase;
+finish/cancel removes it, and a scheduled cleanup removes expired stages.
+Download every numbered .inlistpart file, check Downloads, and keep the
+passphrase separately. Do not mix sets; a missing part makes the archive invalid.
+Recovery Preview accepts multiple files, verifies every authentication tag, the
+complete checksum, identity and manifest. For >64 MiB, verify on a computer.
+
+Offline verification (select all parts; order does not matter):
+
+```bash
+python tools/inlist_backup_recover.py INLIST-*-part*.inlistpart
+```
+
+A partial set cannot be restored. This is still a company-scoped logical
+archive, not a full Supabase database backup or live restore mechanism.

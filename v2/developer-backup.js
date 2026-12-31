@@ -1,3 +1,4 @@
+import {multipartKey,validateMultipartMeta,decodePartPayload,encryptMultipartPart,decryptMultipartSet} from './backup-parts.js';
 import * as U from './ui.js';
 const {E,btn,field,textarea,check,form,table,toast}=U;
 const enc=new TextEncoder(),dec=new TextDecoder('utf-8',{fatal:true});
@@ -121,16 +122,55 @@ function recoveryHtml(data,target){
  table(['Table','Archive rows'],p.rows.map(([k,n])=>[E(k.split('.').pop()),E(n)]));
 }
 async function saveEncrypted(file,name){U.download(name,file,'application/octet-stream');}
+let exportRun=null,exportEpoch=0;
+const partsRpc=(h,oid,action,p_data)=>h.api.rpc('company_backup_parts',{p_org:oid,p_action:action,p_data});
+function validExportScope(s,run){return exportRun===run&&s.org===null&&!s.data?.regional&&s.data?.organizations?.some(o=>o.id===run.oid);}
+export async function abandonBackupParts(){
+ exportEpoch++;const run=exportRun;if(!run)return;exportRun=null;run.key=null;run.salt?.fill(0);
+ try{await partsRpc(run.h,run.oid,'cancel',{backup_id:run.meta.backup_id});}catch{/* TTL purges an abandoned stage. */}
+}
+function renderPartProgress(s,h,run){
+ const m=run.meta,i=run.next;
+ h.modal('Encrypted multipart backup',form('<div class="notice"><strong>'+E(m.company_code)+'</strong><p>'+m.part_count+' parts · '+(m.total_bytes/1048576).toFixed(2)+' MiB complete snapshot · 4 MiB per part</p><p>Keep all files together. Temporary export expires at '+E(U.fmt(m.expires_at))+' IST.</p></div><p>'+E('Prepared '+(i-1)+' of '+m.part_count+' parts. Download one at a time. If a download is missing, restart the export; never mix parts from different exports.')+'</p><progress value="'+(i-1)+'" max="'+m.part_count+'"></progress><div id="backup-part-progress" class="muted"></div>'+btn('Cancel temporary export','dev-parts-cancel','danger'),'Download part '+i+' of '+m.part_count),async(v,f)=>{
+  if(!validExportScope(s,run)||Date.parse(m.expires_at)<=Date.now())throw Error('Temporary export expired. Start again.');
+  const box=f.querySelector('#backup-part-progress');if(box)box.textContent='Preparing encrypted part '+i+'…';
+  let raw=null;
+  try{
+   const r=await partsRpc(h,run.oid,'part',{backup_id:m.backup_id,index:i});
+   if(!validExportScope(s,run))throw Error('Export cancelled');raw=decodePartPayload(r,m,i);
+   const file=await encryptMultipartPart(raw,m,i,run.key,run.salt);
+   if(!validExportScope(s,run))throw Error('Export cancelled');
+   const name='INLIST-'+String(m.company_code).replace(/[^a-zA-Z0-9_-]/g,'_')+'-'+String(m.created_at).slice(0,10)+'-'+m.backup_id.slice(0,8)+'-part'+String(i).padStart(2,'0')+'-of-'+String(m.part_count).padStart(2,'0')+'.inlistpart';
+   await saveEncrypted(file,name);run.next++;
+   if(run.next<=m.part_count){renderPartProgress(s,h,run);return false;}
+   exportRun=null;run.key=null;run.salt.fill(0);
+   let cleaned=true;try{await partsRpc(h,run.oid,'finish',{backup_id:m.backup_id});}catch{cleaned=false;}
+   h.modal('Multipart backup files prepared','<div class="notice success"><strong>'+m.part_count+' encrypted parts prepared.</strong><p>Check Downloads for every part. Keep all files from this export and the separate passphrase securely. Run Recovery Preview with all parts selected to verify the complete set.</p></div>'+(cleaned?'':'<p class="muted">The temporary server stage expires automatically.</p>')+btn('Close','close-dialog','primary'));return false;
+  }catch(e){if(box)box.textContent='Part not prepared. Retry while this export is active.';throw e;}finally{raw?.fill(0);}
+ });
+}
+async function startMultipart(s,h,oid,passphrase,reason){
+ if(exportRun)await abandonBackupParts();
+ const attempt=++exportEpoch;const salt=crypto.getRandomValues(new Uint8Array(16)),key=await multipartKey(passphrase,salt);
+ const meta=validateMultipartMeta(await partsRpc(h,oid,'start',{reason}));
+ if(meta.company_id!==oid||typeof meta.company_code!=='string'||!Number.isFinite(Date.parse(meta.expires_at))) {
+  await partsRpc(h,oid,'cancel',{backup_id:meta.backup_id}).catch(()=>{});throw Error('Company backup identity mismatch');
+ }
+ if(s.org!==null||s.data?.regional||exportEpoch!==attempt||!U.$('#dialog')?.open){await partsRpc(h,oid,'cancel',{backup_id:meta.backup_id}).catch(()=>{});throw Error('Company changed');}
+ const run=exportRun={oid,h,meta,key,salt,next:1};renderPartProgress(s,h,run);
+}
 export async function developerBackupAction(act,s,h){
- const [cmd,id]=act.split(':');if(!['dev-full-backup','dev-verify-backup'].includes(cmd))return false;
+ const [cmd,id]=act.split(':');if(!['dev-full-backup','dev-verify-backup','dev-parts-cancel'].includes(cmd))return false;
  if(s.org!==null||s.data?.regional)throw Error('Master Developer required');
+ if(cmd==='dev-parts-cancel'){await abandonBackupParts();h.modal('Temporary export cancelled','<p>No company records were changed. Already downloaded files remain on your device; an incomplete set is not a valid backup.</p>'+btn('Close','close-dialog'));return true;}
  if(cmd==='dev-full-backup'){
   const o=s.dataState.companyDetail?.company?.id===id?s.dataState.companyDetail.company:s.data?.organizations?.find(x=>x.id===id);
   if(!o)throw Error('Open a company first');
-  h.modal('Secure full company backup',form('<div class="notice"><strong>'+E(o.name)+' · '+E(o.code)+'</strong><p>One consistent archive (up to 40 MB of JSON data) of company settings, staff, biometric/attendance punches, roster, requests, salary and payslips, leave balances, appointment letters, documents and photos, chats, notifications, billing invoices, employee lifecycle, support tickets and audit history. All dates are included.</p></div><p class="muted">Only Master Developer; sign in within the last 15 minutes. The separate backup passphrase encrypts the download on this device. It is never sent to IN-LIST. Keep it securely offline. If lost, the backup cannot be unlocked.</p><p class="muted">This is a logical company archive, not a Supabase project backup. It excludes passwords, sessions, device credentials, active tokens, transient queues, other companies and external storage files. Restore is a separate reviewed recovery process, never automatic.</p>'+field('Separate backup passphrase','password','password','','required minlength="14" maxlength="200" autocomplete="new-password"')+field('Repeat passphrase','repeat','password','','required minlength="14" maxlength="200" autocomplete="new-password"')+textarea('Audit reason','reason','','required minlength="3" maxlength="500"')+check('I will store the encrypted file and its passphrase safely and separately','confirmed',false,'required')+'<div id="backup-progress" class="muted"></div>', 'Create & download encrypted backup'),async(v,f)=>{
+  h.modal('Secure full company backup',form('<div class="notice"><strong>'+E(o.name)+' · '+E(o.code)+'</strong><p>One consistent company snapshot (single file up to 40 MiB, multipart up to 120 MiB, subject to database headroom) of company settings, staff, biometric/attendance punches, roster, requests, salary and payslips, leave balances, appointment letters, documents and photos, chats, notifications, billing invoices, employee lifecycle, support tickets and audit history. All dates are included.</p></div><p class="muted">Only Master Developer; sign in within the last 15 minutes. The separate backup passphrase encrypts the download on this device. It is never sent to IN-LIST. Keep it securely offline. If lost, the backup cannot be unlocked.</p><p class="muted">This is a logical company archive, not a Supabase project backup. It excludes passwords, sessions, device credentials, active tokens, transient queues, other companies and external storage files. Restore is a separate reviewed recovery process, never automatic.</p>'+U.select('Backup format','backup_mode',[['single','Single encrypted file (up to 40 MiB)'],['parts','Encrypted parts (up to 120 MiB)']],'single')+field('Separate backup passphrase','password','password','','required minlength="14" maxlength="200" autocomplete="new-password"')+field('Repeat passphrase','repeat','password','','required minlength="14" maxlength="200" autocomplete="new-password"')+textarea('Audit reason','reason','','required minlength="3" maxlength="500"')+check('I will store the encrypted file and its passphrase safely and separately','confirmed',false,'required')+'<div id="backup-progress" class="muted"></div>', 'Create & download encrypted backup'),async(v,f)=>{
     if(!v.confirmed||v.password!==v.repeat||v.password.length<14)throw Error('Confirm backup and matching passphrases');mustCrypto();
     const progress=f.querySelector('#backup-progress');if(progress)progress.textContent='Preparing a complete snapshot…';
     try{
+     if(v.backup_mode==='parts'){await startMultipart(s,h,id,v.password,v.reason);return false;}
      const data=validateBackup(await h.api.rpc('company_backup',{p_org:id,p_reason:v.reason}),id);
      if(progress)progress.textContent='Encrypting and verifying file…';
      const blob=await encryptBackup(data,v.password);
@@ -144,9 +184,9 @@ export async function developerBackupAction(act,s,h){
  }
  const target=s.dataState.companyDetail?.company?.id===id?s.dataState.companyDetail.company:s.data?.organizations?.find(x=>x.id===id);
  if(!target?.id||!target?.code)throw Error('Open a company first');
- h.modal('Backup recovery preview',form('<div class="notice"><strong>'+E(target.name)+' · '+E(target.code)+'</strong><p>Check a saved .inlistbak and compare with the selected company. All checks stay on this device. Nothing is uploaded or restored.</p></div><label>Backup file<input type="file" name="archive" accept=".inlistbak" required></label>'+field('Backup passphrase','password','password','','required maxlength="200" autocomplete="off"')+'<div id="backup-verify-result"></div>','Run recovery preview'),async(v,f)=>{
+ h.modal('Backup recovery preview',form('<div class="notice"><strong>'+E(target.name)+' · '+E(target.code)+'</strong><p>Check a saved .inlistbak or select ALL .inlistpart files from one export. Compare with the selected company. All checks stay on this device. Nothing is uploaded or restored.</p></div><label>Backup file(s)<input type="file" name="archive" accept=".inlistbak,.inlistpart" multiple required></label>'+field('Backup passphrase','password','password','','required maxlength="200" autocomplete="off"')+'<div id="backup-verify-result"></div>','Run recovery preview'),async(v,f)=>{
   const el=f.querySelector('#backup-verify-result');el.textContent='Verifying…';
-  try{const file=f.querySelector('[name=archive]').files[0];if(!file)throw Error('Choose backup');const data=await decryptBackup(file,v.password);
+  try{const files=Array.from(f.querySelector('[name=archive]').files);if(!files.length)throw Error('Choose backup');const head=new Uint8Array(await files[0].slice(0,magic.length).arrayBuffer());const single=files.length===1&&magic.every((x,i)=>head[i]===x);const data=validateBackup(single?await decryptBackup(files[0],v.password):await decryptMultipartSet(files,v.password));
    el.innerHTML=recoveryHtml(data,target);return false;
   }catch(e){el.textContent='Verification failed.';throw e;}finally{f.querySelector('[name=password]').value='';v.password='';}
  });return true;
