@@ -1,0 +1,33 @@
+// Isolated synthetic database: actual production eligibility helpers, no staff data.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {resolve} from 'node:path';
+const {PGlite}=await import(process.env.PGLITE_PATH||resolve('../../inlist-v96-stage/qa/node_modules/@electric-sql/pglite/dist/index.js'));
+const db=new PGlite(),q=(s,a=[])=>db.query(s,a),sql=f=>fs.readFileSync(f,'utf8');
+await db.exec('create schema auth;create schema inlist_v2_private;create role anon;create role authenticated;'+sql(process.env.INLIST_V100_TABLES||'../../inlist-v100-stage/qa-schema-tables.sql'));
+await db.exec(`
+create table inlist_v2_private.leave_handover_override(org_id uuid,member_id uuid,required boolean,primary key(org_id,member_id));
+create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('qa.uid',true),'')::uuid$$;
+create function inlist_v2_private.verified_email() returns text language sql stable as $$select nullif(current_setting('qa.email',true),'')$$;
+create function inlist_v2_private.assert_workspace_available(uuid) returns void language sql stable as $$select null::void$$;
+`);
+await db.exec(sql(process.env.INLIST_HANDOVER_HELPERS||'../qa-handover-helpers.sql'));
+await db.exec(sql('supabase/migrations/20270101124000_handover_colleague_dropdown.sql'));
+const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const org=id(1),other=id(2),branch=id(10),otherBranch=id(11),self=id(20),uid=id(900);
+for(const o of [org,other])await q("insert into public.inlist_v2_organizations(id,active,features,handover_required) values($1,true,array['leave'],true)",[o]);
+await q("insert into public.inlist_v2_members(id,org_id,auth_id,email,name,employee_code,role,branch_id,department,designation,enabled,suspended,developer_blocked_features) values($1,$2,$3,'qa@example.invalid','QA staff','QA000','employee',$4,'Nursing','Staff Nurse',true,false,'{}')",[self,org,uid,branch]);
+for(let n=1;n<=105;n++)await q("insert into public.inlist_v2_members(id,org_id,name,employee_code,role,branch_id,department,designation,enabled,suspended) values($1,$2,$3,$4,'employee',$5,'nursing','staff nurse',true,false)",[id(n+100),'00000000-0000-4000-8000-000000000001','Eligible '+n,'QA'+String(n).padStart(3,'0'),branch]);
+for(const [n,o,b,d,j,r,enabled,suspend] of [[301,other,branch,'Nursing','Staff Nurse','employee',true,false],[302,org,otherBranch,'Nursing','Staff Nurse','employee',true,false],[303,org,branch,'Lab','Staff Nurse','employee',true,false],[304,org,branch,'Nursing','Doctor','employee',true,false],[305,org,branch,'Nursing','Staff Nurse','owner',true,false],[306,org,branch,'Nursing','Staff Nurse','employee',false,false],[307,org,branch,'Nursing','Staff Nurse','employee',true,true]])await q("insert into public.inlist_v2_members(id,org_id,name,employee_code,role,branch_id,department,designation,enabled,suspended) values($1,$2,'Excluded',$3,$4,$5,$6,$7,$8,$9)",[id(n),o,'AA'+n,r,b,d,j,enabled,suspend]);
+const page=async(o=org,after=null)=>(await q('select public.inlist_v2_handover_colleagues_page($1,$2,$3) j',[o,after?.employee_code??null,after?.id??null])).rows[0].j;
+await assert.rejects(page(),/Sign in required/);
+await q("select set_config('qa.uid',$1,false),set_config('qa.email','qa@example.invalid',false)",[uid]);
+const a=await page(),b=await page(org,a.next);
+assert.equal(a.rows.length,100);assert.equal(b.rows.length,5);assert.equal(b.next,null);assert.equal(a.next.employee_code,'QA100');assert.equal(new Set([...a.rows,...b.rows].map(x=>x.id)).size,105);assert([...a.rows,...b.rows].every(x=>x.name.startsWith('Eligible')));
+await assert.rejects(page(other),/Leave access denied/);await assert.rejects(page(org,{id:self}),/Invalid colleague page/);
+await q("insert into inlist_v2_private.leave_handover_override values($1,$2,false)",[org,self]);assert.deepEqual(await page(),{required:false,profile_ready:true,rows:[],next:null});
+await q("update inlist_v2_private.leave_handover_override set required=true where org_id=$1 and member_id=$2",[org,self]);await q("update public.inlist_v2_members set designation='' where id=$1",[self]);const empty=await page();assert.equal(empty.profile_ready,false);assert.equal(empty.rows.length,0);
+await q("update public.inlist_v2_members set developer_blocked_features=array['leave'] where id=$1",[self]);await assert.rejects(page(),/Leave access denied/);
+const acl=(await q("select has_function_privilege('anon','public.inlist_v2_handover_colleagues_page(uuid,text,uuid)','execute') anon,has_function_privilege('authenticated','public.inlist_v2_handover_colleagues_page(uuid,text,uuid)','execute') auth")).rows[0];assert.deepEqual(acl,{anon:false,auth:true});
+console.log('PASS V102 105 eligible peers across pages, scope exclusions, self/foreign/branch/role, individual OFF, incomplete profile, blocked leave and ACL.');
+await db.close();
