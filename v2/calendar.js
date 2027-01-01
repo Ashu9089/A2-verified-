@@ -180,7 +180,7 @@ function mobileSelectedDetail(s,d,kind,c){
  if(kind==='attendance'&&d.machineReview)note+='<p class="v91-day-note">Machine punch needs review.</p>';
  if(kind==='roster'&&d.status==='draft')note+='<p class="v91-day-note">Draft · Not published</p>';
  const own=c.member===s.data.me.id,quick=kind==='roster'&&own&&swapDateAvailable(s.data,d)?btn('Shift swap','request:swap:'+d.date,'primary'):kind==='attendance'&&own&&d.status==='missed'&&d.punches.length?btn('Request missed punch','request:correction:'+d.date,'primary'):'';
- return '<section id="v91-selected-day" class="v91-selected-detail" aria-label="Selected date details"><div class="v91-selected-head"><span class="v91-date-icon" aria-hidden="true">▦</span><h3>'+E(dayLabel(d.date))+'</h3><span class="v91-detail-code cal-'+v[1]+'">'+E(mobileCode(d,kind))+'</span></div>'+status+(shiftHtml||(d.workedOffShift?'':'<p class="v91-day-note">'+E(d.status==='off'?'Weekly off — no duty scheduled.':kind==='roster'?v[0]:'No rostered shift.')+'</p>'))+note+'<div class="v91-detail-actions">'+btn('Details','cal-detail:'+kind+':'+d.date)+quick+'</div></section>';
+ return '<section id="v91-selected-day" class="v91-selected-detail" aria-label="Selected date details"><div class="v91-selected-head"><span class="v91-date-icon" aria-hidden="true">▦</span><h3>'+E(dayLabel(d.date))+'</h3><span class="v91-detail-code cal-'+v[1]+'">'+E(mobileCode(d,kind))+'</span></div>'+status+(shiftHtml||(d.workedOffShift?'':'<p class="v91-day-note">'+E(d.status==='off'?'Weekly off — no duty scheduled.':kind==='roster'?v[0]:'No rostered shift.')+'</p>'))+note+'<div class="v91-detail-actions">'+btn(kind==='roster'&&rosterHistoryOwner(s)?'Details & change history':'Details','cal-detail:'+kind+':'+d.date)+quick+'</div></section>';
 }
 export function renderCalendar(s,kind){if(!calendarAccess(s.data,kind))return card('Calendar access','<div class="notice">The '+E(kind)+' calendar is not enabled for this workspace'+(s.data.me.role==='employee'?' or your employee access':'')+'. '+(s.data.me.role==='owner'?'Ask your developer to enable it.':'Contact your owner.')+'</div>');
 const [c,staff]=selected(s,kind),mobile=mobileCalendarEnabled(s),shell=controls(s,kind,c,staff,mobile);if(c.error)return card(kind==='attendance'?'Attendance calendar':'Roster calendar',shell+'<div class="notice warning">'+E(c.error)+'</div>'+btn('Try again','cal-retry:'+kind));
@@ -189,12 +189,39 @@ const days=classifyMonth(c.data,kind);
 const analysis=kind==='attendance'&&s.data.me.role==='owner'?ownerAttendanceAnalysis(days,staff.find(m=>m.id===c.member)?.name||'Selected staff',c.month):'';
 if(mobile){const d=days.find(d=>d.date===c.selectedDate)||days.find(d=>d.date===today())||days[0];return '<section class="card v91-calendar">'+shell+(c.view==='list'?mobileList(days,kind,d.date):mobileDateGrid(days,kind,d.date))+mobileSelectedDetail(s,d,kind,c)+'<section class="v91-monthly"><h3>Monthly Summary</h3>'+counts(days,kind)+'</section></section>'+analysis;}
 return card(kind==='attendance'?'Attendance calendar':'Roster calendar',shell+counts(days,kind)+(c.view==='list'?listView(days,kind):dateGrid(days,kind))+'<p class="cal-foot muted small">Select any date for details. Times use IST. Yellow dot = published company holiday.</p>')+analysis;}
-function detailHtml(s,d,kind){let first=d.punches.find(p=>p.direction==='in'),last=[...d.punches].reverse().find(p=>p.direction==='out');const holidays=d.holidays.map(h=>'<div class="notice cal-event"><span class="cal-holiday-dot inline"></span>'+E(h.title)+'</div>').join('');
+function detailHtml(s,d,kind,extra=""){let first=d.punches.find(p=>p.direction==='in'),last=[...d.punches].reverse().find(p=>p.direction==='out');const holidays=d.holidays.map(h=>'<div class="notice cal-event"><span class="cal-holiday-dot inline"></span>'+E(h.title)+'</div>').join('');
 const leave=d.leave?'<div class="notice">'+E(d.leave.leave_type)+' · Approved leave</div>':'';
 let html='<div class="row" style="margin-bottom:14px">'+statusTags(d,kind)+(d.shifts.length>1&&kind==='roster'?tag('double',kind):'')+'</div>'+holidays+leave;
 if(kind==='attendance'){if(hasContinuousBoundary(d.punches))html+='<div class="notice success">Approved continuous duty · calculated roster boundary, not an actual scan.</div>';if(d.workedOffShift)html+='<div class="notice">Weekly off · Worked '+E(d.workedOffShift)+' shift. CO subject to company policy.</div>';html+='<div class="notice"><strong>Duty date: '+E(d.date)+'</strong>'+(d.shifts.length?'<br>'+d.shifts.map(x=>E(x.name||'Duty')+' · '+E(timePair(x))+' · '+E(x.place||'Not specified')).join('<br>'):'')+(d.punches.some(p=>dateOf(p.punch_at)!==d.date)?'<br>Overnight punch times below show their actual dates in IST.':'')+'</div><div class="cal-detail-pair"><div><span class="muted small">'+(isCalculatedBoundary(first)?'Calculated start (roster boundary)':'First punch IN')+'</span><strong>'+E(first?fmt(first.punch_at):'—')+(first?'<br><small>'+E(punchSourceLabel(first.source))+'</small>':'')+'</strong></div><div><span class="muted small">'+(isCalculatedBoundary(last)?'Calculated end (roster boundary)':'Last punch OUT')+'</span><strong>'+E(last?fmt(last.punch_at):'—')+(last?'<br><small>'+E(punchSourceLabel(last.source))+'</small>':'')+'</strong></div></div><h3 class="cal-detail-title">Paired attendance records</h3>'+table(['Time (IST)','Direction','Source / scans'],d.punches.map(p=>[E(fmt(p.punch_at))+(isCalculatedBoundary(p)?'<div class="muted small">Calculated roster boundary (0 scans)</div>':''),tag(p.direction==='in'?'present':'missed','attendance',p.direction.toUpperCase())+(p.inferred?'<div class="muted small">Auto-paired · device: '+E((p.raw_direction||p.direction).toUpperCase())+'</div>':''),E(punchSourceLabel(p.source))+(p.scan_count>1?' · '+E(p.scan_count)+' scans':'')]),'No punches on this work date.');if(d.duplicateScans||d.machineInferred)html+='<div class="notice">'+E(d.duplicateScans)+' repeated scans grouped. Actual times are retained; no new punch is invented. Original machine events remain available to authorized operators.</div>';if(d.machineReview)html+='<div class="notice warning">This machine direction is provisional and needs review before payroll. Confirm the actual IN/OUT or publish the correct roster; the original machine scan is preserved.</div>';if(d.status==='present'&&d.corrected)html+='<div class="notice success">Manual correction recorded. A valid chronological IN / OUT pair is complete.'+(d.priorManualConflict?' An earlier conflicting manual OUT remains in punch history for review.':'')+'</div>';if(d.manualConflict)html+='<div class="notice warning">Manual correction has a conflicting time or missing opposite punch. OUT must be after the corresponding IN. Confirm the actual punch time before submitting another correction.</div>';else if(d.status==='missed')html+='<div class="notice warning">One or more IN/OUT records are missing. Review or request a correction.</div>';if(d.status==='absent')html+='<div class="notice warning">Published duty with no punches. Review before using for payroll.</div>';}
 else {html+=d.shifts.map(x=>'<div class="cal-shift-detail">'+tag(x.type,kind,x.name)+'<strong>'+E(timePair(x))+'</strong><span class="muted">Duty place: '+E(x.place||'Not specified')+'</span><span class="muted small">'+E(d.roster?.published?'Published':'Draft')+'</span></div>').join('')||'<div class="empty">'+E(d.status==='off'?'Weekly off — no duty scheduled.':'No duty shift assigned.')+'</div>';}
-return html+'<div class="row end" style="margin-top:14px">'+btn('Close','close-dialog')+'</div>';}
+return html+extra+'<div class="row end" style="margin-top:14px">'+btn('Close','close-dialog')+'</div>';}
+const rosterHistoryOwner=s=>s.data?.me?.role==='owner'&&!s.data.me.suspended&&!(s.data.me.developer_blocked_features||[]).includes('roster');
+function rosterHistoryShift(value,unknown=false){
+ if(!value)return unknown?'Not recorded':'No shift';
+ if(value.is_weekly_off)return 'Weekly off'+(value.published===false?' · Draft':'');
+ const t=v=>v&&Number.isFinite(Date.parse(v))?fmt(v)+' IST':'—';
+ const parts=Array.isArray(value.shift_blocks)&&value.shift_blocks.length?value.shift_blocks.map(b=>(b.name||value.shift_name||'Duty')+' · '+t(b.start_at)+' – '+t(b.end_at)+(b.place?' · '+b.place:'')):[(value.shift_name||'Duty')+' · '+t(value.start_at)+' – '+t(value.end_at)];
+ return parts.join(' / ')+(value.published===false?' · Draft':' · Published');
+}
+export function renderRosterChangeHistory(data){
+ const rows=data?.rows||[];
+ if(!rows.length)return '<div class="notice">No recorded change history for this duty date. Older rosters may pre-date tracking.</div>';
+ return rows.map((r,i)=>{
+  const ed=r.editor,name=ed?.name?[ed.name,ed.role?(ed.role==='hr'?'HR':title(ed.role)):'',ed.employee_code||''].filter(Boolean).join(' · '):'Actor not recorded';
+  const when=r.at&&Number.isFinite(Date.parse(r.at))?fmt(r.at)+' IST':'Time not recorded';
+  const label=r.legacy?'Earlier recorded edit by':r.operation==='created'?'Created by':r.operation==='removed'?'Removed by':'Updated by';
+  const unknown=r.legacy&&r.operation==='recorded edit';
+  return '<section class="cal-shift-detail"><strong>'+E(label+': '+name)+'</strong><span class="muted small">'+E(when)+'</span>'+(r.legacy?'<small class="muted">Historical audit record'+(ed?.profile_only?' · Current profile':'')+'; not proof of the current last editor.</small>':'')+'<span class="muted small">Before</span><div>'+E(rosterHistoryShift(r.before,unknown))+'</div><span class="muted small">After</span><div>'+E(rosterHistoryShift(r.after,unknown))+'</div></section>';
+ }).join('')+(data.more?'<div class="notice">Latest 20 changes shown.</div>':'');
+}
+const rosterHistoryPlaceholder='<h3 class="cal-detail-title">Roster change history</h3><div id="roster-change-history-result" role="status" aria-live="polite">Loading recorded changes…</div>';
+async function loadRosterChangeHistory(s,h,{org,member,date,actor}){
+ const result=U.$('#roster-change-history-result'),dialog=U.$('#dialog');
+ const valid=()=>result&&dialog?.open&&U.$('#roster-change-history-result')===result&&s.org===org&&s.data?.me?.id===actor&&s.page==='roster'&&rosterHistoryOwner(s)&&selected(s,'roster')[0].member===member;
+ if(!valid())return;
+ try{const data=await h.api.rpc('roster_change_history',{p_org:org,p_member:member,p_date:date});if(valid())result.innerHTML=renderRosterChangeHistory(data);}
+ catch(e){if(valid())result.innerHTML='<div class="notice warning">'+E(e.message||'Unable to load roster history')+'</div>';}
+}
 export async function handleCalendarAction(act,s,h,{canEdit,editRoster}){const [cmd,kind,arg]=act.split(':');if(!cmd.startsWith('cal-'))return false;if(!CAL_KINDS.includes(kind)||!calendarAccess(s.data,kind))throw Error('Calendar access is not enabled');const [c,staff]=selected(s,kind);
 if(cmd==='cal-month'){
  const target=arg==='reset'?currentCalendarMonth():adjacentCalendarMonth(c.month,arg==='prev'?-1:arg==='next'?1:0);
@@ -217,7 +244,7 @@ if(cmd==='cal-continuous'){
 }
 if(cmd==='cal-date'||cmd==='cal-detail'||cmd==='cal-edit'){if(!c.data)throw Error('Load the calendar first');const d=classifyMonth(c.data,kind).find(x=>x.date===arg);if(!d)throw Error('Select a valid date');if(cmd==='cal-edit'){if(kind!=='roster'||!canEdit(c.member,'roster'))throw Error('Roster editing not allowed');editRoster(d.roster,c.member,d.date);return true;}
 if(cmd==='cal-date'&&mobileCalendarEnabled(s)){c.selectedDate=d.date;h.render();return true;}
-const editable=kind==='roster'&&canEdit(c.member,'roster');h.modal(staff.find(m=>m.id===c.member)?.name+' · '+d.date,detailHtml(s,d,kind)+(kind==='attendance'&&d.date<=today()&&c.member!==s.data.me.id&&canEdit(c.member,'attendance')?'<div class="row end">'+btn('Review continuous duty','cal-continuous:attendance:'+d.date,'primary')+'</div>':'')+(editable?'<div class="row end">'+btn(d.roster?'Edit roster':'Assign shift / weekly off','cal-edit:roster:'+d.date,'primary')+'</div>':'')+(kind==='roster'&&c.member===s.data.me.id&&swapDateAvailable(s.data,d)?'<div class="row end">'+btn('Shift Swap','request:swap:'+d.date,'primary')+'</div>':'')+(kind==='attendance'&&c.member===s.data.me.id&&d.status==='missed'&&d.punches.length>0?'<div class="row end">'+btn('Request missed punch','request:correction:'+d.date,'primary')+'</div>':''));return true;}return false;}
+const editable=kind==='roster'&&canEdit(c.member,'roster'),showHistory=kind==='roster'&&rosterHistoryOwner(s);h.modal(staff.find(m=>m.id===c.member)?.name+' · '+d.date,detailHtml(s,d,kind,showHistory?rosterHistoryPlaceholder:'')+(kind==='attendance'&&d.date<=today()&&c.member!==s.data.me.id&&canEdit(c.member,'attendance')?'<div class="row end">'+btn('Review continuous duty','cal-continuous:attendance:'+d.date,'primary')+'</div>':'')+(editable?'<div class="row end">'+btn(d.roster?'Edit roster':'Assign shift / weekly off','cal-edit:roster:'+d.date,'primary')+'</div>':'')+(kind==='roster'&&c.member===s.data.me.id&&swapDateAvailable(s.data,d)?'<div class="row end">'+btn('Shift Swap','request:swap:'+d.date,'primary')+'</div>':'')+(kind==='attendance'&&c.member===s.data.me.id&&d.status==='missed'&&d.punches.length>0?'<div class="row end">'+btn('Request missed punch','request:correction:'+d.date,'primary')+'</div>':''));if(showHistory)await loadRosterChangeHistory(s,h,{org:s.org,member:c.member,date:d.date,actor:s.data.me.id});return true;}return false;}
 const localTime=v=>v?new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Kolkata',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date(v)):'';
 export const SHIFT_OPTIONS=[['morning','Morning (Pink)'],['evening','Evening (Dark green)'],['night','Night (Brown)'],['general','General Shift (Blue)'],['other','Other']];
 export const shiftTitle=type=>ROST[type]?.[0]||'Other shift';
@@ -253,6 +280,17 @@ export function rosterRangeDates(mode,month,from,through){
  return [from,through];
 }
 export function rosterTargetBatches(ids){const out=[];for(let i=0;i<ids.length;i+=5)out.push(ids.slice(i,i+5));return out;}
+export function rosterBatchSearchTargets(targets,query){
+ const tokens=String(query||'').trim().toLowerCase().split(/\s+/).filter(Boolean);
+ return targets.filter(t=>tokens.every(q=>((t.employee_code||'')+' '+(t.name||'')).toLowerCase().includes(q)));
+}
+export function rosterBatchSearchOptions(targets,query,selected){
+ const q=String(query||'').trim(),matched=rosterBatchSearchTargets(targets,q);
+ const choices=matched.map(t=>[t.id,(t.employee_code?t.employee_code+' · ':'')+t.name+(t.department?' · '+t.department:'')]);
+ if(!q)choices.unshift(['all','All eligible active staff ('+targets.length+')']);
+ const keep=choices.some(([v])=>v===selected)?selected:'';
+ return {choices:[['',matched.length?'Choose employee':'No matching employees'],...choices],selected:keep,count:matched.length};
+}
 export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,memberLabel='',advanced=true}={}){
  const rpc=(p_action,p_data)=>h.api.rpc('roster_batch',{p_org:oid,p_action,p_data:{...p_data,developer:dev}});
  let targets=[];
@@ -263,10 +301,10 @@ export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,m
  }
  if(!targets.length)throw Error('No active staff in your roster scope');
  const todayDate=today(),selectedMonth=s.dataState?.calendars?.roster?.month,month=validMonth(selectedMonth)?selectedMonth:todayDate.slice(0,7),rangeStart=month===todayDate.slice(0,7)?todayDate:month+'-01';
- const choices=targets.map(t=>[t.id,(t.employee_code?t.employee_code+' · ':'')+t.name+(t.department?' · '+t.department:'')]);
+ const choices=rosterBatchSearchOptions(targets,'',targets[0].id).choices;
  h.modal('Assign roster · date range / whole month',form(
  '<div class="notice">Choose one employee or all active staff you can manage. A published date range sends one grouped roster notice per changed employee. Existing rosters are preserved unless you explicitly replace them.</div>'+SWAP_LOCK_NOTICE+
- (memberId?'<p><strong>'+E(memberLabel)+'</strong></p>':select('Employee scope','member_id',[['all','All eligible active staff ('+targets.length+')'],...choices],targets[0].id,'required'))+
+ (memberId?'<p><strong>'+E(memberLabel)+'</strong></p>':field('Search employee ID or name','roster_staff_search','search','','id="roster-batch-search" maxlength="100" placeholder="Employee ID or name"')+'<p id="roster-batch-search-count" class="muted small" aria-live="polite">'+targets.length+' eligible employees · Clear search for All Staff</p>'+select('Employee scope','member_id',choices,targets[0].id,'required id="roster-batch-member"'))+
  select('Roster dates','mode',[['single','Single date'],['month','All dates of selected month'],['range','Custom date range']],'month')+
  '<div id="roster-batch-month">'+field('Roster month','month','month',month)+'</div><div id="roster-batch-from">'+field('From date / single date','from','date',rangeStart,'min="2000-01-01" max="2100-01-31"')+'</div><div id="roster-batch-through">'+field('Through date (inclusive)','through','date',rangeStart,'min="2000-01-01" max="2100-01-31"')+'</div><div class="notice" id="roster-batch-date-preview" role="status" aria-live="polite"></div>'+
  shiftPicker('type','general',false,advanced)+shiftTimeFields('Start time (IST)','start','10:00')+shiftTimeFields('End time (IST)','end','19:00')+
@@ -276,11 +314,13 @@ export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,m
  '<p class="muted small">All dates includes Sundays. Keep replacement OFF to fill only empty dates; use Weekly off separately when needed. Night shift ends next morning. Developer workflow email permission still applies.</p>','Review assignment'),async v=>{
   const [from,through]=rosterRangeDates(v.mode,v.month,v.from,v.through),start=readShiftTime(v,'start'),end=readShiftTime(v,'end');
   if(v.type!=='off'&&(start===end||(advanced&&!v.place?.trim())))throw Error('Enter distinct shift times and duty place');
-  const ids=memberId?[memberId]:v.member_id==='all'?targets.map(x=>x.id):targets.filter(x=>x.id===v.member_id).map(x=>x.id);
+  const query=String(v.roster_staff_search||'').trim();
+  if(!memberId&&query&&v.member_id==='all')throw Error('Clear employee search before selecting All Staff');
+  const ids=memberId?[memberId]:v.member_id==='all'?targets.map(x=>x.id):rosterBatchSearchTargets(targets,query).filter(x=>x.id===v.member_id).map(x=>x.id);
   if(!ids.length)throw Error('Select staff');
   const count=Math.round((Date.parse(through)-Date.parse(from))/86400000)+1;
   const payload={from,through,type:v.type,start,end,place:v.place||'',reason:v.reason||'',published:dev||v.published,replace_existing:!!v.replace_existing,confirmed:true};
-  const staffLabel=ids.length===1?targets.find(x=>x.id===ids[0])?.name:'All '+ids.length+' eligible active staff';
+  const chosen=targets.find(x=>x.id===ids[0]);const staffLabel=ids.length===1?[chosen?.employee_code,chosen?.name].filter(Boolean).join(' · '):'All '+ids.length+' eligible active staff';
   h.modal('Confirm roster batch',form('<div class="notice"><strong>'+E(staffLabel)+'</strong><br>'+E(from)+' to '+E(through)+' · '+count+' dates<br>'+E(shiftTitle(v.type))+(v.type==='off'?'': ' · '+E(start+'–'+end)+' IST · '+E(v.place||''))+'<br>Up to '+(ids.length*count)+' duty records · '+(payload.published?'Publish':'Draft')+'</div>'+
   '<div class="notice '+(payload.replace_existing?'warning':'')+'">'+(payload.replace_existing?'Existing duties and weekly offs in this range may be replaced. Original rows will be audited.':'Existing duties and weekly offs are skipped.')+'<br>'+(payload.published?'One grouped notification per changed employee; emails only when Developer permits.':'Drafts generate no email or notification.')+'</div>'+
   check('I confirm the staff, date range and shift assignment','confirmed',false,'required')+'<div id="roster-batch-progress" role="status"></div>','Save roster batch'),async c=>{
@@ -296,6 +336,14 @@ export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,m
   });return false;
  });
  bindShiftDefaults('type','start','end');
+ if(!memberId){
+  const search=U.$('#roster-batch-search'),picker=U.$('#roster-batch-member'),count=U.$('#roster-batch-search-count');
+  search?.addEventListener('input',()=>{
+   if(!picker)return;const result=rosterBatchSearchOptions(targets,search.value,picker.value);
+   picker.innerHTML=result.choices.map(([id,label])=>'<option value="'+E(id)+'">'+E(label)+'</option>').join('');
+   picker.value=result.selected;if(count)count.textContent=result.count+' matching employees · Clear search for All Staff';
+  });
+ }
  const mode=U.$('[name="mode"]'),inputs=Object.fromEntries(['month','from','through'].map(key=>[key,U.$('#roster-batch-'+key).querySelector('input')]));
  const preview=U.$('#roster-batch-date-preview');
  const updatePreview=()=>{try{const [from,through]=rosterRangeDates(mode.value,inputs.month.value,inputs.from.value,inputs.through.value);const count=(Date.parse(through)-Date.parse(from))/86400000+1;preview.textContent=from+' to '+through+' · '+count+' duty date'+(count===1?'':'s')+' (inclusive)';}catch(e){preview.textContent=e.message;}};
