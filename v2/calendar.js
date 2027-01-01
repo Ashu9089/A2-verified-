@@ -1,3 +1,4 @@
+import {teamRosterViewAllowed} from './owner-access.js';
 import {isCalculatedBoundary,hasContinuousBoundary,openContinuousDutyReview} from './continuous-duty.js';
 import {punchSourceLabel} from './owner-qr.js';
 import {ownerAttendanceAnalysis} from './attendance-analysis.js';
@@ -34,7 +35,7 @@ function setCalendarMonth(c,month){
  if(c.month===month)return false;c.month=month;c.selectedDate='';c.key='';c.request=null;c.data=null;c.error=null;c.loading=false;return true;
 }
 export function myCalendarStaff(s,kind){const me=s.data.me,o=s.data.org;if(!calendarAccess(s.data,kind))return [];
-return s.data.members.filter(m=>m.enabled&&(!(me.role==='owner')||m.role!=='owner')&&(m.id===me.id||me.role==='owner'||(o.role_permissions?.[me.role]?.includes(kind)&&!['owner','admin','hr'].includes(m.role)&&((['admin','hr'].includes(me.role)&&m.branch_id===me.branch_id)||(me.role==='incharge'&&m.manager_id===me.id)))))}
+return s.data.members.filter(m=>m.enabled&&(!(me.role==='owner')||m.role!=='owner')&&(m.id===me.id||me.role==='owner'||((o.role_permissions?.[me.role]?.includes(kind)||(kind==='roster'&&teamRosterViewAllowed(s.data)))&&!m.suspended&&!m.staff_trashed_at&&!['owner','admin','hr'].includes(m.role)&&((['admin','hr'].includes(me.role)&&m.branch_id===me.branch_id)||(me.role==='incharge'&&m.manager_id===me.id)))))}
 const deptOf=m=>m.department?.trim()||'Unassigned';
 const calendarStaffMatches=(m,q)=>String(q||'').trim().toLowerCase().split(/\s+/).every(token=>((m.employee_code||'')+' '+(m.name||'')).toLowerCase().includes(token));
 function staffOptions(staff,c){const matches=staff.filter(m=>(!c.dept||deptOf(m)===c.dept)&&calendarStaffMatches(m,c.staffQuery));return matches;}
@@ -48,7 +49,7 @@ export function searchCalendarStaff(s,el){const kind=el?.dataset?.calendarKind;i
 }
 function calState(s,kind){if(!s.dataState.calendars||s.dataState.calendarOrg!==s.org){s.dataState.calendarOrg=s.org;s.dataState.calendars={}}
 return s.dataState.calendars[kind]??=( {month:today().slice(0,7),view:'calendar',dept:'',member:s.data.me.id,key:'',data:null,error:null,loading:false});}
-function selected(s,kind){const c=calState(s,kind),staff=myCalendarStaff(s,kind);if(!staff.some(m=>m.id===c.member))c.member=staff[0]?.id||s.data.me.id;if(!validMonth(c.month))c.month=today().slice(0,7);return [c,staff];}
+function selected(s,kind){const c=calState(s,kind),staff=myCalendarStaff(s,kind);if(!staff.some(m=>m.id===c.member)){const next=staff[0]?.id||s.data.me.id;if(next!==c.member){c.member=next;c.key='';c.request=null;c.data=null;c.error=null;c.loading=false;c.selectedDate='';}}if(!validMonth(c.month))c.month=today().slice(0,7);return [c,staff];}
 export function invalidateCalendars(s){for(const c of Object.values(s.dataState.calendars||{})){c.key='';c.data=null;c.error=null;c.loading=false;c.request=null;}}
 export async function ensureCalendar(s,api,render){const kind=s.page;if(!CAL_KINDS.includes(kind)||!calendarAccess(s.data,kind))return;const [c]=selected(s,kind), key=[s.org,kind,c.month,c.member].join('|');if(c.key===key)return;c.key=key;c.data=null;c.error=null;c.loading=true;const org=s.org,request=Symbol('calendar');c.request=request;
 try{const d=await api.action('calendar_read',org,{view:kind,month:c.month,member_id:c.member});if(c.request!==request||c.key!==key||s.org!==org)return;c.data=d;}catch(err){if(c.request!==request||c.key!==key||s.org!==org)return;c.error=err.message;}finally{if(c.request===request&&c.key===key&&s.org===org){c.loading=false;if(s.page===kind)render()}}}

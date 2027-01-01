@@ -1,3 +1,4 @@
+import {managerDutyPlacesAllowed} from './owner-access.js';
 import * as U from './ui.js';
 const {E,btn,field,form,table,empty,time,fmt,pill}=U;
 const cards=[
@@ -54,7 +55,9 @@ function listTable(kind,rows){
 }
 const rpc=(api,org,action,data={})=>api.rpc('dashboard',{p_org:org,p_action:action,p_data:data});
 export const loadDashboardOverview=(api,org)=>rpc(api,org,'summary');
-function valid(s,st){return s.org===st.org&&s.data?.me?.id===st.actor&&s.data?.me?.role==='owner'&&s.dataState.dashboardDetails===st&&Boolean(U.$('#dashboard-list-result'))&&Boolean(U.$('#dialog')?.open);}
+const managerRpc=(api,org,action,data={})=>api.rpc('manager_presence',{p_org:org,p_action:action,p_data:data});
+export const loadManagerPresence=(api,org)=>managerRpc(api,org,'summary');
+function valid(s,st){return s.org===st.org&&s.data?.me?.id===st.actor&&(st.manager?managerDutyPlacesAllowed(s.data):s.data?.me?.role==='owner')&&s.dataState.dashboardDetails===st&&Boolean(U.$('#dashboard-list-result'))&&Boolean(U.$('#dialog')?.open);}
 function showPage(st,res){
  const el=U.$('#dashboard-list-result');if(!el)return;
  const rows=res.rows||[],num=st.history.length+1;
@@ -66,18 +69,22 @@ async function fetchPage(s,st,api){
  const el=U.$('#dashboard-list-result'),token=Symbol('dashboard-list');st.token=token;st.ready=false;
  el.innerHTML='<div class="notice" role="status">Loading staff from Supabase…</div>';
  try{
-  const res=st.kind==='presence'?await api.rpc('dashboard_presence',{p_org:st.org,p_data:{department_key:st.departmentKey,place_key:st.placeKey,q:st.q,after:st.after}}):await rpc(api,st.org,'list',{kind:st.kind,date:st.date,q:st.q,after:st.after});
+  const filters={department_key:st.departmentKey,place_key:st.placeKey,q:st.q,after:st.after};
+  const res=st.kind==='presence'?(st.manager?await managerRpc(api,st.org,'list',filters):await api.rpc('dashboard_presence',{p_org:st.org,p_data:filters})):await rpc(api,st.org,'list',{kind:st.kind,date:st.date,q:st.q,after:st.after});
   if(!valid(s,st)||st.token!==token)return;
   showPage(st,res);
  }catch(err){if(valid(s,st)&&st.token===token){st.ready=true;el.innerHTML='<div class="notice warning">'+E(err.message)+'</div>'+btn('Try again','dashboard-refresh');}}
 }
 export async function dashboardAction(act,s,h){
  const [cmd,k,p]=act.split(':');if(!['dashboard-list','dashboard-presence','dashboard-next','dashboard-prev','dashboard-refresh'].includes(cmd))return false;
- if(!s.org||s.data?.me?.role!=='owner')throw Error('Company owner required');
+ const isOwner=s.data?.me?.role==='owner';
+ if(!s.org||(!isOwner&&!managerDutyPlacesAllowed(s.data)))throw Error('Company owner required or duty place access denied');
+ if(!isOwner&&cmd==='dashboard-list')throw Error('Company owner required');
  if(cmd==='dashboard-presence'){
-  const d=/^\d+$/.test(k||'')?s.data.overview?.presence_departments?.[Number(k)]:null,place=p===undefined?null:/^\d+$/.test(p)?d?.places?.[Number(p)]:null;
-  if(!d||!d.punched_in||(p!==undefined&&!place)||!s.data.overview?.allowed?.includes('active')||!s.data.overview?.allowed?.includes('checked_in'))throw Error('Live staff access denied');
-  const st={org:s.org,actor:s.data.me.id,kind:'presence',departmentKey:d.key,placeKey:place?.key||null,q:'',after:'',history:[],next:null,ready:false};s.dataState.dashboardDetails=st;
+  const overview=isOwner?s.data.overview:s.data.manager_presence;
+  const d=/^\d+$/.test(k||'')?overview?.presence_departments?.[Number(k)]:null,place=p===undefined?null:/^\d+$/.test(p)?d?.places?.[Number(p)]:null;
+  if(!d||!d.punched_in||(p!==undefined&&!place)||(isOwner&&(!overview?.allowed?.includes('active')||!overview?.allowed?.includes('checked_in'))))throw Error('Live staff access denied');
+  const st={org:s.org,actor:s.data.me.id,kind:'presence',manager:!isOwner,departmentKey:d.key,placeKey:place?.key||null,q:'',after:'',history:[],next:null,ready:false};s.dataState.dashboardDetails=st;
   h.modal(d.department+(place?' · '+place.place:'')+' · Punched IN',form('<div class="notice">Latest recorded IN without a later OUT. Live results may change; duty place is the published roster assignment, not GPS presence.</div>'+field('Search name or employee code','q','search','','maxlength="100" placeholder="Search staff"')+'<div id="dashboard-list-result"></div>','Search'),async v=>{if(!valid(s,st))return false;st.q=String(v.q||'').trim();st.after='';st.history=[];await fetchPage(s,st,h.api);return false;});
   await fetchPage(s,st,h.api);return true;
  }
