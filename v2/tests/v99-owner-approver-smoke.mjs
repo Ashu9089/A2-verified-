@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {renderScreen,requestSearchText} from '../modules.js';
+const owner={id:'owner',role:'owner',name:'QA Owner',enabled:true};
+const worker={id:'staff',role:'employee',name:'QA Staff',employee_code:'QA001',enabled:true};
+const org={id:'qa',name:'QA Company',code:'QA',plan:'free',features:['attendance','roster','leave','approvals','overtime'],calendar_features:['attendance','roster'],role_permissions:{},employee_calendar_features:[]};
+const actor={name:'QA <Admin>',role:'admin',employee_code:'AD005',decision:'approved',at:'2027-01-01T10:15:00+05:30',profile_only:false};
+const r={id:'leave',kind:'leave',member_id:'staff',status:'approved',start_date:'2027-01-01',end_date:'2027-01-01',created_at:'2026-12-31T10:00:00+05:30',details:{},reason:'QA leave',decision_receipt:{current:actor,manager_review:{...actor,name:'QA HR',role:'hr',employee_code:'HR002',decision:'manager_approved'}}};
+const s={org:'qa',page:'approvals',dataState:{},filter:'',data:{me:owner,org,members:[owner,worker],requests:[r],records:[],rosters:[],branches:[],punches:[],notifications:[]}};
+let html=renderScreen(s);
+assert.match(html,/Approved by: QA &lt;Admin&gt; · Admin · AD005/);assert.match(html,/Manager reviewed by: QA HR · HR · HR002/);assert.match(html,/10:15/);
+s.page='leave';html=renderScreen(s);assert.match(html,/Approved by: QA &lt;Admin&gt;/);
+assert.match(requestSearchText(s,r),/ad005/);
+r.decision_receipt.current={...actor,profile_only:true,at:null};assert.match(renderScreen(s),/Current profile · older decision/);assert.match(renderScreen(s),/Decision time not recorded/);
+r.decision_receipt.current=null;assert.match(renderScreen(s),/Approved by: Not recorded/);
+r.decision_receipt.current=actor;s.data.me=worker;assert.doesNotMatch(renderScreen(s),/Approved by:|QA &lt;Admin&gt;/);
+s.data.me={...owner,developer_blocked_features:['approvals']};assert.doesNotMatch(renderScreen(s),/Approved by:/);
+s.data.me=owner;r.status='manager_approved';r.decision_receipt.current={...actor,decision:'manager_approved'};assert.match(renderScreen(s),/Manager reviewed by: QA &lt;Admin&gt;/);assert.doesNotMatch(renderScreen(s),/Approved by:/);
+console.log('PASS V99 Owner approvals and leave display, final and manager reviewer, real time, legacy labels, search, escaping and permission gating.');

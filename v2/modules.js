@@ -107,12 +107,26 @@ function requestColumns(s,r,approvals=false,plain=false){
  if(pending&&swapOpen&&['swap','leave'].includes(r.kind)&&r.details.partner_id===me(s).id&&!r.details.partner_accepted)add(r.kind==='swap'?'Accept swap':'Accept handover','decision:'+r.id+':partner_accept','primary');
  if(pending&&!own&&approvals&&permit(s,'approvals')){if(swapOpen&&swapCanManualApprove(s.data,r))add('Approve','decision:'+r.id+':approved','primary');add('Reject','decision:'+r.id+':rejected','danger');}
  const stage=swapStage(r);
+ // Owner sees the recorded decision, not an inferred reporting manager.
+ // Old records may resolve a current profile, without an invented timestamp.
+ const receiptLabel=(actor,label)=>{
+  if(!actor)return detail(label+': Not recorded');
+  const identity=actor.name?[actor.name,actor.role?(actor.role==='hr'?'HR':title(actor.role)):'',actor.employee_code||''].filter(Boolean).join(' · '):'Name not recorded';
+  return detail(label+': '+identity)+(actor.at&&Number.isFinite(Date.parse(actor.at))?detail(fmt(actor.at)+' IST'):detail('Decision time not recorded'))+(actor.profile_only?detail('Current profile · older decision'):'');
+ };
+ let receipt='';
+ if(owner(s)&&!(me(s).developer_blocked_features||[]).includes('approvals')&&['approved','manager_approved','rejected','cancelled'].includes(r.status)&&r.decision_receipt){
+  const labels={approved:'Approved by',manager_approved:'Manager reviewed by',rejected:'Rejected by',cancelled:'Cancelled by'};
+  const actor=r.decision_receipt.current;
+  receipt=receiptLabel(actor?.decision===r.status?actor:null,labels[r.status]);
+  if(r.status==='approved'&&r.decision_receipt.manager_review?.decision==='manager_approved')receipt+=receiptLabel(r.decision_receipt.manager_review,'Manager reviewed by');
+ }
  return [enc(name(s,r.member_id)),enc(title(r.kind)),enc(r.start_date+(r.end_date!==r.start_date?' – '+r.end_date:'')),enc(fmt(r.created_at)),
  enc(r.kind==='overtime'?mins(r.details.minutes):r.reason)
  +(r.kind==='swap'&&r.details?.own_roster&&r.details?.partner_roster?detail(r.details.own_roster.shift_name+' → '+r.details.partner_roster.shift_name):'')
  +(r.kind==='correction'?detail(String(r.details.punch_direction||'').toUpperCase()+' · '+(r.details.requested_at?fmt(r.details.requested_at):'Time not supplied')):'')
  +(r.details.partner_id?detail(name(s,r.details.partner_id)+' · '+(r.details.partner_accepted?'Accepted':'Awaiting acceptance')):''),
- (plain?title(r.status):pill(r.status))+(stage?detail(stage):''),plain?buttons.join(' '):actions(...buttons)];
+ (plain?title(r.status):pill(r.status))+(stage?detail(stage):'')+receipt,plain?buttons.join(' '):actions(...buttons)];
 }
 export function requestSearchText(s,r,approvals=false){return requestColumns(s,r,approvals,true).join(' ').replace(/\s+/g,' ').trim().toLowerCase();}
 function reqTable(s,list,approvals=false){
