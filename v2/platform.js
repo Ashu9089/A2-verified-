@@ -94,7 +94,7 @@ export function platformCatalog(o){
   c('Chat moderation','Review audited conversation records and restore eligible messages.','control-chats:'+id),
   c('Support Ticket Center','Private company tickets, screenshots, progress and replies.','support-open:'+id),
   c('Notification management','Master-only permanent removal of selected owner and staff alerts.','dev-notice-list:'+id),
-  c('Workflow email permission','Allow workflow notification emails only to verified staff and with developer permission. In-app alerts and login emails are separate.','platform-workflow-email:'+id,o.developer_workflow_email_enabled?'ON':'OFF'),policy('owner_request_email'),c('Support Ticket & WhatsApp permissions','Independent all-staff and individual access; searchable staff list.','control-support:'+id),
+  c('Workflow email permission','All Staff default and individual ON/OFF overrides for verified recipients. In-app alerts and login emails are separate.','platform-workflow-email:'+id,o.developer_workflow_email_enabled?'Default ON':'Default OFF'),policy('owner_request_email'),c('Support Ticket & WhatsApp permissions','Independent all-staff and individual access; searchable staff list.','control-support:'+id),
   c('Email delivery status','Check queue, sent and failed email statuses.','platform-email:'+id),
   c('Full company backup','Master-only encrypted export of all company operational data.','dev-full-backup:'+id),
   c('Backup recovery preview','Check saved file integrity, references and company identity locally.','dev-verify-backup:'+id),
@@ -138,8 +138,29 @@ export async function platformAction(act,s,h,dispatch){
  }
  if(cmd==='platform-workflow-email'){
   if(!regionalAllows(s,act))throw Error('Developer workflow email permission required');
-  const current=await api.rpc('workflow_email',{p_org:id,p_action:'get',p_data:{}});
-  modal('Workflow email permission · '+current.company,form('<div class="notice">'+pill(current.enabled?'Enabled':'Disabled by developer')+'<p>Controls company workflow emails for roster updates, leave, overtime, shift swaps, missed punches, appointment letters, payroll and other activity notices. In-app notifications remain available. Only linked staff with a verified matching email receive workflow emails. Login verification and password-reset emails are not controlled by this switch. Workflow emails use the branded Brevo sender with a separate delivery budget.</p></div>'+check('Allow workflow emails to verified company staff and managers','enabled',current.enabled)+auditReason()+'<p class="muted small">OFF prevents new workflow emails and cancels pending unsent messages. ON applies only to new events; previously suppressed notices will not be mailed later.</p>','Save email permission'),async v=>await api.rpc('workflow_email',{p_org:id,p_action:'set',p_data:{enabled:v.enabled,reason:v.reason}}));
+  const mailRpc=(action,data={})=>api.rpc('workflow_email',{p_org:id,p_action:action,p_data:data});
+  if(arg==='staff'||arg==='next'||arg==='first'){
+   let state=s.dataState.workflowEmailPicker;
+   if(arg==='staff'||state?.oid!==id){state={oid:id,q:'',after:'',rows:[],next:null};s.dataState.workflowEmailPicker=state;}
+   const show=async(q,after)=>{
+    const result=await mailRpc('staff_list',{q,after});
+    if(s.dataState.workflowEmailPicker!==state)return;
+    Object.assign(state,{q,after,rows:result.rows||[],next:result.next||null,enabled:!!result.enabled});
+    const rows=state.rows.map(m=>[E(m.employee_code+' · '+m.name),pill(m.role),E(m.mode==='inherit'?'Company default':m.mode==='allow'?'Individual ON':'Individual OFF')+' · '+pill(m.allowed?'ON':'OFF')+(m.active?'':' · Inactive')+(m.joined?'':' · Invited'),btn('Edit','platform-workflow-email:'+id+':edit-'+m.id,'primary')]);
+    modal('Individual email permissions · '+result.company,form('<div class="notice">Company default: '+pill(result.enabled?'ON':'OFF')+'<p>Individual ON/OFF applies to the selected recipient only. Verified email and normal workflow access are still required.</p></div>'+field('Employee ID or name','q','search',q,'maxlength="100"')+table(['Employee','Role','Email permission','Action'],rows,'No matching staff.')+bar(state.after?btn('First 50','platform-workflow-email:'+id+':first'):'',state.next?btn('Next 50','platform-workflow-email:'+id+':next'):'',btn('All Staff','platform-workflow-email:'+id)),'Search'),async v=>{await show(String(v.q||'').trim(),'');return false});
+   };
+   if(arg==='next'&&!state.next)throw Error('No further staff');
+   await show(state.q,arg==='next'?state.next:'');return true;
+  }
+  if(arg?.startsWith('edit-')){
+   const state=s.dataState.workflowEmailPicker,memberId=arg.slice(5),member=state?.oid===id&&state.rows.find(m=>m.id===memberId);
+   if(!member)throw Error('Choose a listed employee');
+   modal('Email permission · '+member.employee_code+' · '+member.name,form('<div class="notice">Current effective permission: '+pill(member.allowed?'ON':'OFF')+'</div>'+select('Workflow email permission','mode',[['inherit','Use company default'],['allow','Individual ON'],['deny','Individual OFF']],member.mode,'required')+auditReason()+'<p class="muted small">OFF cancels pending unsent workflow emails for this staff member. App notifications, verification OTP and password reset remain available. Previously suppressed emails are not resent.</p>'+bar(btn('Back to staff','platform-workflow-email:'+id+':staff')),'Save individual permission'),async v=>await mailRpc('staff_set',{member_id:member.id,mode:v.mode,expected:member.mode,reason:v.reason}));
+   return true;
+  }
+  if(arg)throw Error('Unknown workflow email control');
+  const current=await mailRpc('get');
+  modal('Workflow email permission · '+current.company,form('<div class="notice">'+pill(current.enabled?'Company default ON':'Disabled by developer · default OFF')+'<p>Roster, leave, overtime, shift swap, missed punch and other workflow emails. Verified recipients only; Brevo budget applies. OTP, password reset and in-app alerts are separate.</p></div>'+bar(btn('Individual staff permissions','platform-workflow-email:'+id+':staff','primary'))+'<h3>All Staff ON / OFF</h3>'+check('Allow workflow emails to all verified company staff and managers','enabled',current.enabled)+auditReason()+'<p class="muted small">Save All Staff clears '+E(current.overrides??0)+' individual overrides for existing and future staff. OFF cancels pending emails. Old or already sent messages are not replayed or recalled.</p>','Save All Staff email permission'),async v=>await mailRpc('set',{enabled:v.enabled,reason:v.reason}));
   return true;
  }
  if(cmd==='platform-email'){U.$('#dialog')?.close();await h.go('email');return true;}

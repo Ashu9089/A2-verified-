@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const db=new PGlite(),id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const exec=s=>db.exec(s), query=async(s,p=[]) => (await db.query(s,p)).rows;
+const org=id(1),other=id(2),owner=id(10),worker=id(11),worker2=id(12),otherWorker=id(13),admin=id(14),developer=id(99);
+const call=async(a,d={},o=org)=> (await query('select public.inlist_v2_employee_calendar_access($1,$2,$3::jsonb) result',[o,a,JSON.stringify(d)]))[0].result;
+const actor=async(n)=>{await query("select set_config('qa.uid',$1,false),set_config('qa.email',$2,false)",[id(n),'qa'+n+'@example.test'])};
+const readMode=async(m,kind)=> (await query('select inlist_v2_private.employee_calendar_allowed(m,o,$2) allowed from public.inlist_v2_members m join public.inlist_v2_organizations o on o.id=m.org_id where m.id=$1',[m,kind]))[0].allowed;
+try{
+ await exec(`create role anon;create role authenticated;create schema auth;create schema inlist_v2_private;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('qa.uid',true),'')::uuid$$;
+ create function inlist_v2_private.verified_email() returns text language sql stable as $$select nullif(current_setting('qa.email',true),'')$$;
+ create function inlist_v2_private.is_verified_developer() returns boolean language sql stable as $$select coalesce(auth.uid()='00000000-0000-4000-8000-000000000099'::uuid,false)$$;`);
+ await exec(fs.readFileSync(process.env.QA_SCHEMA,'utf8'));
+ await exec(`create function inlist_v2_private.member_feature_allowed(a public.inlist_v2_members,f text) returns boolean language sql stable as $$select coalesce(not(f=any(a.developer_blocked_features)),true)$$;`);
+ await exec(fs.readFileSync(process.env.QA_CALENDAR,'utf8'));
+ await exec(fs.readFileSync('supabase/migrations/20270101184600_individual_employee_calendars.sql','utf8'));
+ await query("insert into public.inlist_v2_organizations(id,name,active,features,calendar_features,employee_calendar_features,developer_locked_fields) values ($1,'Synthetic Hospital',true,array['attendance','roster'],array['attendance','roster'],array['attendance'],'{}'),($2,'Other',true,array['attendance','roster'],array['attendance','roster'],'{}','{}')",[org,other]);
+ for(const [n,o,r] of [[10,org,'owner'],[11,org,'employee'],[12,org,'employee'],[13,other,'employee'],[14,org,'admin']]){
+  await query("insert into public.inlist_v2_members(id,org_id,auth_id,email,employee_code,name,role,enabled,suspended,developer_blocked_features) values($1,$2,$1,$3,$4,$5,$6,true,false,'{}')",[id(n),o,'qa'+n+'@example.test','QA'+n,'Synthetic '+n,r]);
+ }
+ await actor(10);assert.equal((await call('list')).total,2);
+ assert.equal(await readMode(worker,'attendance'),true);assert.equal(await readMode(worker,'roster'),false);
+ await call('save_staff',{kind:'roster',mode:'allow',member_id:worker,reason:'QA test'});
+ assert.equal(await readMode(worker,'roster'),true);assert.equal(await readMode(worker2,'roster'),false);
+ await call('save_staff',{kind:'attendance',mode:'deny',member_id:worker,reason:'QA test'});
+ assert.equal(await readMode(worker,'attendance'),false);assert.equal(await readMode(worker2,'attendance'),true);
+ await assert.rejects(call('save_staff',{kind:'attendance',mode:'allow',member_id:otherWorker,reason:'QA test'}),/Employee unavailable/);
+ await assert.rejects(call('list',{},other),/Owner or Master/);
+ await assert.rejects(call('save_all',{kind:'roster',mode:'allow',reason:'QA test'}),/Confirm All Staff/);
+ await call('save_all',{kind:'roster',mode:'allow',confirmed:true,reason:'QA test'});
+ assert.equal(await readMode(worker2,'roster'),true);assert.equal(await readMode(worker,'attendance'),false);
+ assert.equal((await call('list',{search:'QA11'})).rows[0].roster_override,null);
+ await actor(14);await assert.rejects(call('list'),/Owner or Master/);
+ await actor(11);await assert.rejects(call('save_staff',{kind:'attendance',mode:'allow',member_id:worker,reason:'QA test'}),/Owner or Master/);
+ await assert.rejects(query("update public.inlist_v2_members set employee_attendance_calendar_override=true where id=$1",[worker]),/authorized Owner/);
+ await actor(99);await call('save_all',{kind:'attendance',mode:'deny',confirmed:true,reason:'QA test'});
+ assert.equal(await readMode(worker2,'attendance'),false);assert.equal(await readMode(admin,'attendance'),true);
+ assert.equal(await readMode(otherWorker,'attendance'),false);
+ await query("update public.inlist_v2_organizations set developer_locked_fields=array['employee_calendar_features'] where id=$1",[org]);
+ await actor(10);assert.equal((await call('list')).locked,true);
+ await assert.rejects(call('save_staff',{kind:'attendance',mode:'allow',member_id:worker,reason:'QA test'}),/locked/);
+ await actor(99);await call('save_staff',{kind:'attendance',mode:'allow',member_id:worker,reason:'QA test'});
+ assert.equal(await readMode(worker,'attendance'),true);
+ await query("update public.inlist_v2_members set developer_blocked_features=array['attendance'] where id=$1",[worker]);
+ assert.equal(await readMode(worker,'attendance'),false);
+ await assert.rejects(call('save_staff',{kind:'attendance',mode:'allow',member_id:worker,reason:'QA test'}),/Developer has blocked/);
+ await query("update public.inlist_v2_organizations set calendar_features=array['attendance'] where id=$1",[org]);
+ assert.equal(await readMode(worker,'roster'),false);await assert.rejects(call('save_all',{kind:'roster',mode:'allow',confirmed:true,reason:'QA test'}),/Developer must first/);
+ assert.equal((await query("select has_function_privilege('anon','public.inlist_v2_employee_calendar_access(uuid,text,jsonb)','EXECUTE') ok"))[0].ok,false);
+ assert.equal((await query("select has_function_privilege('authenticated','public.inlist_v2_employee_calendar_access(uuid,text,jsonb)','EXECUTE') ok"))[0].ok,true);
+ const funcs=await query("select proname,prosrc from pg_proc where oid in ('public.inlist_v2_action(text,uuid,jsonb)'::regprocedure,'public.inlist_v2_snapshot(uuid)'::regprocedure)");
+ assert.match(funcs.find(x=>x.proname==='inlist_v2_action').prosrc,/employee_calendar_allowed\(a,o,f\)/);
+ assert.equal((funcs.find(x=>x.proname==='inlist_v2_snapshot').prosrc.match(/employee_calendar_allowed\(a,o,/g)||[]).length,3);
+ console.log('V106 actual production function patch + synthetic calendar permission tests passed');
+}finally{await db.close()}

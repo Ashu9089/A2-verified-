@@ -16,7 +16,7 @@ function shiftType(n){return /general/i.test(n)?'general':/night/i.test(n)?'nigh
 export function blocks(r){if(!r||r.is_weekly_off)return [];return Array.isArray(r.shift_blocks)&&r.shift_blocks.length?r.shift_blocks:[{type:shiftType(r.shift_name),name:r.shift_name,place:'Not specified',start_at:r.start_at,end_at:r.end_at}]}
 const tag=(key,kind,label)=>{const v=(kind==='attendance'?ATT:ROST)[key]||['Unknown','neutral'];return '<span class="cal-tag cal-'+v[1]+'">'+E(label||v[0])+'</span>'};
 const cap=(kind,k)=>((kind==='attendance'?ATT:ROST)[k]||['','neutral'])[0];
-export function calendarAccess(data,kind){const o=data.org;return !!(o?.features?.includes(kind)&&o.calendar_features?.includes(kind)&&(data.me.role!=='employee'||o.employee_calendar_features?.includes(kind)))}
+export function calendarAccess(data,kind){const o=data.org,a=data.me;return !!(CAL_KINDS.includes(kind)&&o?.features?.includes(kind)&&o.calendar_features?.includes(kind)&&!a.developer_blocked_features?.includes(kind)&&(a.role!=='employee'||(a['employee_'+kind+'_calendar_override']??o.employee_calendar_features?.includes(kind))))}
 const validMonth=v=>/^\d{4}-(0[1-9]|1[0-2])$/.test(v||'')&&v>='2000-01'&&v<='2100-01';
 export function adjacentCalendarMonth(month,delta){
  if(!validMonth(month)||![-1,1].includes(delta))return null;
@@ -357,4 +357,37 @@ export async function rosterBatchEditor(s,h,{oid=s.org,dev=false,memberId=null,m
  inputs.through.addEventListener('change',updatePreview);
  mode.addEventListener('change',sync);sync();
 }
-export function ownerCalSettings(s,h){const o=s.data.org,allowed=CAL_KINDS.filter(f=>o.calendar_features?.includes(f)&&o.features.includes(f));h.modal('Employee calendar permissions',form('<div class="notice">Developer must first enable calendar features. Only grant the calendars employees may view; punch IN/OUT remains available if Attendance is enabled.</div>'+CAL_KINDS.map(f=>check(title(f)+' calendar & date details','show_'+f,o.employee_calendar_features?.includes(f)&&allowed.includes(f),allowed.includes(f)?'':'disabled')).join('')),async v=>h.api.action('owner_settings',s.org,{employee_calendar_features:allowed.filter(f=>v['show_'+f])}));}
+// Shared Owner / Master Developer calendar settings. The RPC repeats authorization.
+const calendarPermissionRpc=(h,oid,action,data={})=>h.api.rpc('employee_calendar_access',{p_org:oid,p_action:action,p_data:data});
+const calendarPermissionScope=(s,oid)=>s.org===oid&&s.data?.me?.role==='owner'||s.org===null&&!s.data?.regional&&(s.dataState.companyDetail?.company?.id===oid||s.data.organizations?.some(o=>o.id===oid));
+const modeFor=v=>v===true?'allow':v===false?'deny':'inherit';
+const modes=[['inherit','Inherit All Staff default'],['allow','ON · Allow'],['deny','OFF · Block']];
+const auditCalendarReason=()=>U.textarea('Audit reason','reason','','required minlength="3" maxlength="1000"');
+async function calendarPermissionCenter(s,h,oid,q='',offset=0){
+ if(!calendarPermissionScope(s,oid))throw Error('Calendar permission access denied');
+ const result=await calendarPermissionRpc(h,oid,'list',{search:q,offset});
+ if(!calendarPermissionScope(s,oid))throw Error('Workspace changed');
+ const st={oid,q,offset,result};s.dataState.employeeCalendarAccess=st;
+ const disabled=result.locked;
+ const controls=CAL_KINDS.map(k=>'<div class="listitem"><div><strong>'+E(title(k)+' calendar')+'</strong><br>'+U.pill(result.allowed.includes(k)?result.defaults.includes(k)?'All Staff default ON':'All Staff default OFF':'Developer disabled')+'</div>'+(!disabled?btn('All Staff ON/OFF','employee-calendar-all:'+oid+':'+k):'')+'</div>').join('');
+ const lines=result.rows.map(m=>[E(m.employee_code)+'<br><strong>'+E(m.name)+'</strong>',E(m.department||'—'),...CAL_KINDS.map(k=>U.pill(m[k]?'ON':'OFF')+'<br><small>'+E(m[k+'_blocked']?'Developer blocked':title(modeFor(m[k+'_override'])))+'</small>'+(!disabled?'<br>'+btn('Edit','employee-calendar-staff:'+oid+':'+m.id+':'+k):''))]);
+ h.modal('Employee calendar access · '+result.company,'<div class="notice">Attendance and roster calendar viewing only. Punch recording and management access are unchanged.'+(disabled?' Locked by Developer.':'')+'</div>'+controls+form(field('Employee ID or name','search','text',q,'maxlength="100"'),'Search staff')+table(['Employee','Department','Attendance','Roster'],lines,'No matching employees')+'<div class="row space">'+E((result.total?offset+1:0)+'–'+Math.min(offset+result.rows.length,result.total)+' of '+result.total)+ (offset>0?btn('Previous','employee-calendar-page:'+oid+':prev'):'')+(offset+50<result.total?btn('Next','employee-calendar-page:'+oid+':next'):'')+'</div>',async v=>{if(!calendarPermissionScope(s,oid)||s.dataState.employeeCalendarAccess!==st)throw Error('Workspace changed');await calendarPermissionCenter(s,h,oid,String(v.search||'').trim(),0);return false;});
+}
+export async function ownerCalSettings(s,h){return calendarPermissionCenter(s,h,s.org);}
+export async function employeeCalendarPermissionAction(act,s,h){
+ const [cmd,oid,arg,kind]=act.split(':');
+ if(!['employee-calendar-open','employee-calendar-all','employee-calendar-staff','employee-calendar-page'].includes(cmd))return false;
+ if(!calendarPermissionScope(s,oid))throw Error('Calendar permission access denied');
+ if(cmd==='employee-calendar-open'){await calendarPermissionCenter(s,h,oid);return true;}
+ const st=s.dataState.employeeCalendarAccess;
+ if(!st||st.oid!==oid)throw Error('Open employee calendar access first');
+ if(cmd==='employee-calendar-page'){await calendarPermissionCenter(s,h,oid,st.q,Math.max(0,st.offset+(arg==='next'?50:-50)));return true;}
+ if(st.result.locked)throw Error('Calendar permissions locked by Developer');
+ if(cmd==='employee-calendar-all'){
+  if(!CAL_KINDS.includes(arg))throw Error('Choose calendar');
+  h.modal('All Staff · '+title(arg),form('<div class="notice">Set this calendar for all employees, including new employees. Existing individual exceptions for this calendar will be reset; the other calendar is unchanged.</div>'+select('All Staff permission','mode',modes.slice(1),st.result.defaults.includes(arg)?'allow':'deny')+check('Confirm reset of individual permissions','confirmed',false,'required')+auditCalendarReason(),'Save All Staff'),async v=>{if(!calendarPermissionScope(s,oid)||s.dataState.employeeCalendarAccess!==st||v.confirmed!==true||!['allow','deny'].includes(v.mode))throw Error('Confirm permission reset');await calendarPermissionRpc(h,oid,'save_all',{kind:arg,mode:v.mode,confirmed:true,reason:v.reason});await calendarPermissionCenter(s,h,oid,st.q,st.offset);return false;});return true;
+ }
+ if(!CAL_KINDS.includes(kind))throw Error('Choose calendar');
+ const m=st.result.rows.find(x=>x.id===arg);if(!m)throw Error('Employee unavailable');
+ h.modal(title(kind)+' calendar · '+m.name,form('<div class="notice">'+E(m.employee_code)+' · '+E(m.name)+'<br>Effective: '+U.pill(m[kind]?'ON':'OFF')+'</div>'+select('Individual permission','mode',modes,modeFor(m[kind+'_override']))+auditCalendarReason(),'Save employee permission'),async v=>{if(!calendarPermissionScope(s,oid)||s.dataState.employeeCalendarAccess!==st||!modes.some(x=>x[0]===v.mode))throw Error('Workspace changed');await calendarPermissionRpc(h,oid,'save_staff',{kind,mode:v.mode,member_id:m.id,reason:v.reason});await calendarPermissionCenter(s,h,oid,st.q,st.offset);return false;});return true;
+}
