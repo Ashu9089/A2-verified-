@@ -78,7 +78,7 @@ export function platformCatalog(o){
  ]],
  ['Attendance, roster & approvals','◷',[
   staff('attendance'),staff('missing'),staff('roster'),
-  c('Date-wise dashboard permission','Allow Owner historical dashboard and eligible punch reports.','dev-dashboard-history:'+id),c('Company approval review','Review requests; audited override for eligible leave and OT.','control-requests:'+id),c('Shift Swap approvals','Final approve colleague-accepted swaps, with atomic protected roster exchange.','control-swap-approvals:'+id),
+  c('Upcoming Staff permission','Allow selected Owner to view next scheduled shift.','dev-upcoming-staff:'+id),c('Date-wise dashboard permission','Allow Owner historical dashboard and eligible punch reports.','dev-dashboard-history:'+id),c('Company approval review','Review requests; audited override for eligible leave and OT.','control-requests:'+id),c('Shift Swap approvals','Final approve colleague-accepted swaps, with atomic protected roster exchange.','control-swap-approvals:'+id),
   c('Leave Policy & Balance Center','Tenure credits, verified CO, staff balances and delegated manager access.','leave-center-policy:'+id),
   c('Shift Swap permissions & limits','Developer permission, monthly staff cap and advance date limit.','swap-center-policy:'+id),
   c('Biometric device mapping','Map active devices to a company and branch.','bio-map'),

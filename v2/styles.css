@@ -404,3 +404,6 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 .password-toggle svg{width:21px;height:21px;pointer-events:none}
 .password-toggle:focus-visible{outline:2px solid #a77de0;outline-offset:-2px}
 .password-field input::-ms-reveal,.password-field input::-ms-clear{display:none}
+
+/* V104: restrained grey upcoming shift card, separate from attendance metrics. */
+.dashboard-metric.upcoming-staff-metric{background:#f2f3f5;border-color:#d9dce2;color:#303743}.upcoming-staff-metric .metric-icon{background:#e4e6eb;color:#5c6574}.upcoming-staff-metric .dashboard-metric-help span{color:#596273}
