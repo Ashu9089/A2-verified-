@@ -1,14 +1,10 @@
 import assert from 'node:assert/strict';
-import {rosterBatchSearchTargets,rosterBatchSearchOptions,rosterBatchEditor,renderRosterChangeHistory,handleCalendarAction} from '../calendar.js';
+import {rosterBatchSearchTargets,rosterBatchSearchOptions,rosterBatchEditor,handleCalendarAction} from '../calendar.js';
 const targets=[{id:'a',employee_code:'LH001',name:'QA Nurse',department:'Nursing'},{id:'b',employee_code:'LH012',name:'QA Admin',department:'Admin'},{id:'c',employee_code:'LH123',name:'<QA> Doctor',department:'RMO'}];
 assert.deepEqual(rosterBatchSearchTargets(targets,'lh012').map(x=>x.id),['b']);assert.deepEqual(rosterBatchSearchTargets(targets,'qa nurse').map(x=>x.id),['a']);assert.deepEqual(rosterBatchSearchTargets(targets,'LH123 doctor').map(x=>x.id),['c']);
 let opts=rosterBatchSearchOptions(targets,'lh012','all');assert.equal(opts.selected,'');assert(!opts.choices.some(([id])=>id==='all'));assert.equal(opts.count,1);
 opts=rosterBatchSearchOptions(targets,'nurse','a');assert.equal(opts.selected,'a');assert.equal(rosterBatchSearchOptions(targets,'not found','a').count,0);assert(rosterBatchSearchOptions(targets,'','').choices.some(([id])=>id==='all'));
 const date='2027-01-02',shift={shift_name:'Morning',published:true,start_at:date+'T08:00:00+05:30',end_at:date+'T14:00:00+05:30',shift_blocks:[{name:'Morning',place:'ICU',start_at:date+'T08:00:00+05:30',end_at:date+'T14:00:00+05:30'}]};
-const row={at:date+'T10:00:00+05:30',operation:'updated',editor:{name:'QA <Admin>',role:'admin',employee_code:'AD001'},before:shift,after:{...shift,shift_blocks:[{...shift.shift_blocks[0],place:'General Ward'}]},legacy:false};
-const history={rows:[row,{legacy:true,at:row.at,operation:'recorded edit',editor:{name:'Old',role:'hr',profile_only:true},before:null,after:null}]};
-let html=renderRosterChangeHistory(history);assert.match(html,/Updated by: QA &lt;Admin&gt; · Admin · AD001/);assert.match(html,/ICU/);assert.match(html,/General Ward/);assert.match(html,/Earlier recorded edit by/);assert.match(html,/not proof of the current last editor/);assert.match(html,/Not recorded/);
-assert.match(renderRosterChangeHistory({rows:[]}),/No recorded change history/);
 const nodes={};const node=k=>nodes[k]??={value:k==='[name="mode"]'?'month':'',events:{},open:true,innerHTML:'',textContent:'',hidden:false,addEventListener(t,f){this.events[t]=f},querySelector(){return node(k+' input')},dispatch(t){this.events[t]?.()}};
 globalThis.document={querySelector:node};const s={org:'qa',page:'roster',dataState:{calendars:{roster:{month:'2027-01'}}}};for(const p of ['month','from','through'])node('#roster-batch-'+p+' input').value=p==='month'?'2027-01':date;
 let modals=[],calls=[];const h={api:{rpc:async(name,p)=>{calls.push({name,p});return {rows:targets,next:null}}},modal:(title,html,cb)=>modals.push({title,html,cb})};
@@ -19,7 +15,7 @@ await assert.rejects(modals[0].cb({...vals,member_id:'all'}),/Clear employee sea
 await modals[0].cb({...vals,member_id:'b'});assert.match(modals[1].html,/LH012 · QA Admin/);assert.match(modals[1].html,/31 duty records/);
 const owner={id:'owner',role:'owner',name:'Owner',enabled:true},worker={id:'staff',role:'employee',name:'Employee',enabled:true},o={id:'qa',features:['roster'],calendar_features:['roster'],employee_calendar_features:['roster'],role_permissions:{}};
 const sc={org:'qa',page:'roster',data:{org:o,me:owner,members:[worker,owner]},dataState:{calendarOrg:'qa',calendars:{roster:{month:'2027-01',member:'staff',view:'calendar',key:'qa|roster|2027-01|staff',data:{month:'2027-01',rosters:[{...shift,work_date:date,member_id:'staff'}],punches:[],leaves:[],holidays:[]}}}}};
-const histNode=node('#roster-change-history-result'),dialog=node('#dialog');dialog.open=true;
-const hh={api:{rpc:async(name,p)=>{assert.equal(name,'roster_change_history');assert.equal(p.p_member,'staff');assert.equal(p.p_date,date);return history;}},modal:(title,html)=>{assert.match(html,/Roster change history/);}};
-await handleCalendarAction('cal-detail:roster:'+date,sc,hh,{canEdit:()=>false,editRoster:()=>{}});assert.match(histNode.innerHTML,/Updated by: QA &lt;Admin&gt;/);
-console.log('PASS V100 searchable scoped targets, explicit selection, no accidental All, selected ID in confirmation, escaped history and Owner date-detail RPC.');
+// V107: the owner now receives editor details in Notifications, never the roster popup.
+const hh={api:{rpc:async()=>{throw Error('Roster date popup must not request history')}},modal:(title,html)=>{assert.match(title,/Employee/);assert.match(html,/ICU/);assert.match(html,/Morning/);assert.doesNotMatch(html,/Roster change history|Updated by|Created by|Removed by|Loading recorded changes/);}};
+for(const action of ['cal-detail','cal-date'])await handleCalendarAction(action+':roster:'+date,sc,hh,{canEdit:()=>false,editRoster:()=>{}});
+console.log('PASS V107 searchable scoped roster targets, explicit selection, current shift details only and no history RPC.');
