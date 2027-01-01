@@ -49,4 +49,23 @@ try {
  await login(dev,'DEV@example.invalid');await perm(owner,false,true);await login(auth,'OWNER@example.invalid');await assert.rejects(()=>rpc(org,'list'),/disabled/);
  assert.deepEqual((await query("select has_function_privilege('anon','public.inlist_v2_dashboard_upcoming(uuid,text,jsonb)','execute') anon,has_function_privilege('authenticated','inlist_v2_private.upcoming_staff(uuid,timestamptz,timestamptz,text,text,boolean)','execute') private"))[0],{anon:false,private:false});
  console.log('PASS V104 actual dashboard summary integration, next shift 56 staff/50+6 pages, roster state/leave/tenant isolation, Owner-only deny/default, master individual allow/revoke, guarded writes and ACL');
+
+ await exec(fs.readFileSync(new URL('../migrations/20270101132200_upcoming_staff_card_color.sql',import.meta.url),'utf8'));
+ await login(dev,'DEV@example.invalid');
+ let ds=(await rpc(org,'developer_get')).owners.find(x=>x.id===owner);
+ assert.equal(ds.color,'#f2f3f5');assert.equal(ds.enabled,false);
+ const colorSave=async(color,expected_color='#f2f3f5',enabled=false,expected=false)=>rpc(org,'developer_save',{member_id:owner,enabled,expected,color,expected_color,reason:'Test color'});
+ await colorSave('#FFAA11');ds=(await rpc(org,'developer_get')).owners.find(x=>x.id===owner);
+ assert.equal(ds.color,'#ffaa11');assert.equal(ds.enabled,false);
+ await assert.rejects(()=>colorSave('#00ff00'),/Card color changed/);
+ await assert.rejects(()=>colorSave('red;background:url(x)','#ffaa11'),/Valid six-digit/);
+ await perm(owner,true,false);assert.equal((await rpc(org,'developer_get')).owners.find(x=>x.id===owner).color,'#ffaa11','old client preserves color');
+ await login(auth,'OWNER@example.invalid');
+ assert.equal((await summary()).upcoming.color,'#ffaa11');
+ await assert.rejects(()=>query("update public.inlist_v2_members set developer_upcoming_staff_color='#000000' where id=$1",[owner]),/Master Developer/);
+ await assert.rejects(()=>colorSave('#ffffff','#ffaa11',true,true),/Master Developer/);
+ await login(auth2,'OWNER2@example.invalid');assert(!('upcoming' in await summary()));
+ await login(dev,'DEV@example.invalid');assert.equal((await rpc(other,'developer_get')).owners[0].color,'#f2f3f5');
+ await colorSave('#123456','#ffaa11',true,true);await login(auth,'OWNER@example.invalid');assert.equal((await summary()).upcoming.color,'#123456');
+ console.log('PASS V105 custom color default, lowercase, separate ON/OFF, old client compatibility, stale/invalid values, scoped color, authorization and summary propagation');
 }finally{await db.close();}

@@ -407,3 +407,6 @@ input[readonly],textarea[readonly]{background:#f5f1fa!important;color:#745f8c;bo
 
 /* V104: restrained grey upcoming shift card, separate from attendance metrics. */
 .dashboard-metric.upcoming-staff-metric{background:#f2f3f5;border-color:#d9dce2;color:#303743}.upcoming-staff-metric .metric-icon{background:#e4e6eb;color:#5c6574}.upcoming-staff-metric .dashboard-metric-help span{color:#596273}
+
+/* V105: custom Upcoming Staff card color with automatic high-contrast text. */
+.dashboard-metric.upcoming-staff-metric{background:var(--upcoming-bg,#f2f3f5);color:var(--upcoming-fg,#000000);border-color:var(--upcoming-bg,#d9dce2)}.upcoming-staff-metric .metric-label,.upcoming-staff-metric strong,.upcoming-staff-metric .dashboard-metric-help,.upcoming-staff-metric .dashboard-metric-help span{color:var(--upcoming-fg,#000000)}.upcoming-staff-metric .metric-icon{background:color-mix(in srgb,var(--upcoming-fg,#000000) 12%,var(--upcoming-bg,#f2f3f5));color:var(--upcoming-fg,#000000)}

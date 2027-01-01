@@ -14,7 +14,15 @@ try {
   assert.equal(await card.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(242, 243, 245)');
   assert.equal(await card.evaluate(e=>e.previousElementSibling.dataset.act),'dashboard-list:late');
   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));assert.match(await card.innerText(),/13/);
+  for(const [bg,fg] of [['#000000','rgb(255, 255, 255)'],['#133b87','rgb(255, 255, 255)'],['#fff0a0','rgb(0, 0, 0)'],['#74cda7','rgb(0, 0, 0)']]){
+   const dark={...o,upcoming:{...o.upcoming,color:bg}};
+   await p.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>'+css+'</style><main class="main"><div class="grid">'+dashboardStats(dark)+'</div></main>');
+   const rgb=bg.slice(1).match(/../g).map(x=>parseInt(x,16)).join(', ');
+   assert.equal(await card.evaluate(e=>getComputedStyle(e).backgroundColor),'rgb('+rgb+')');
+   for(const selector of ['.metric-label','strong','.dashboard-metric-help','.metric-icon'])assert.equal(await card.locator(selector).evaluate(e=>getComputedStyle(e).color),fg);
+   assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+  }
   await p.close();
  }
- console.log('PASS V104 actual grey Owner dashboard card on 320/390 mobile and 1280 desktop; after Late, no overflow');
+ console.log('PASS V105 grey and custom contrast-safe Owner dashboard card on 320/390 mobile and 1280 desktop; after Late, no overflow');
 }finally{await browser.close();}

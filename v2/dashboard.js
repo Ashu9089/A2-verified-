@@ -23,6 +23,13 @@ export function updateDashboardClock(root=globalThis.document,now=new Date()){
  const d=root.querySelector('[data-dashboard-day]'),t=root.querySelector('[data-dashboard-time]');
  if(d&&t){const day=dateFmt.format(now),clock=clockFmt.format(now);if(d.textContent!==day)d.textContent=day;if(t.textContent!==clock)t.textContent=clock;}
 }
+export const upcomingCardColor=value=>/^#[0-9a-f]{6}$/i.test(String(value||''))?String(value).toLowerCase():'#f2f3f5';
+export function upcomingCardStyle(value){
+ const bg=upcomingCardColor(value),rgb=bg.slice(1).match(/../g).map(h=>parseInt(h,16)/255);
+ const lum=rgb.map(v=>v<=0.04045?v/12.92:((v+0.055)/1.055)**2.4).reduce((a,v,i)=>a+v*[0.2126,0.7152,0.0722][i],0);
+ const fg=lum>0.179?'#000000':'#ffffff';
+ return '--upcoming-bg:'+bg+';--upcoming-fg:'+fg;
+}
 export function dashboardStats(overview){
  if(!overview)return U.card('Workforce overview','<p>Refresh to load live staff counts from Supabase.</p>');
  const enabled=new Set(overview.allowed||[]);
@@ -30,7 +37,7 @@ export function dashboardStats(overview){
  const regular=items.map(([key,label,icon,sub])=>
   '<button type="button" class="card quarter metric dashboard-metric" data-act="dashboard-list:'+key+'" aria-label="'+E(label+': '+overview[key]+'. View staff list')+'"><div class="row space"><span class="metric-label">'+E(label)+'</span><span class="metric-icon">'+E(icon)+'</span></div><strong>'+E(overview[key]??'—')+'</strong><span class="muted small dashboard-metric-help">'+E(sub)+' <span aria-hidden="true">›</span></span></button>').join('');
  const up=overview.upcoming;
- const upcoming=up?.enabled===true?'<button type="button" class="card quarter metric dashboard-metric upcoming-staff-metric" data-act="dashboard-list:upcoming" aria-label="Upcoming Staff: '+E(up.count)+'. View next shift staff"><div class="row space"><span class="metric-label">Upcoming Staff</span><span class="metric-icon">◷</span></div><strong>'+E(up.count??'—')+'</strong><span class="muted small dashboard-metric-help">'+E(up.start_at?fmt(up.start_at)+' IST':'No upcoming shift in 7 days')+' <span aria-hidden="true">›</span></span></button>':'';
+ const upcoming=up?.enabled===true?'<button type="button" class="card quarter metric dashboard-metric upcoming-staff-metric" style="'+E(upcomingCardStyle(up.color))+'" data-act="dashboard-list:upcoming" aria-label="Upcoming Staff: '+E(up.count)+'. View next shift staff"><div class="row space"><span class="metric-label">Upcoming Staff</span><span class="metric-icon">◷</span></div><strong>'+E(up.count??'—')+'</strong><span class="muted small dashboard-metric-help">'+E(up.start_at?fmt(up.start_at)+' IST':'No upcoming shift in 7 days')+' <span aria-hidden="true">›</span></span></button>':'';
  return regular+upcoming||U.card('Workforce overview','<p>Workforce details are disabled for this account.</p>');
 }
 const labels={
@@ -92,7 +99,7 @@ export async function dashboardAction(act,s,h){
    h.modal('Upcoming Staff permission · '+res.company,'<div class="notice">Default OFF. Select an Owner to allow or deny the live next-shift card and staff list.</div><div class="stack">'+(res.owners||[]).map(m=>'<div class="listitem"><span>'+E(m.name)+' · '+E(m.employee_code)+'</span>'+btn(m.enabled?'ON · Edit':'OFF · Edit','dev-upcoming-owner:'+k+':'+m.id,m.enabled?'primary':'')+'</div>').join('')+'</div>'+(!res.owners?.length?empty('No company Owner found.'):''));
   }else{
    const m=res.owners?.find(x=>x.id===p);if(!m)throw Error('Company Owner required');
-   h.modal('Upcoming Staff · '+m.name,form(U.check('Allow Upcoming Staff card and list','enabled',m.enabled)+U.textarea('Audit reason','reason','','required minlength="3" maxlength="1000"'),'Save permission'),async v=>upcomingRpc(h.api,k,'developer_save',{member_id:m.id,enabled:!!v.enabled,expected:m.enabled,reason:v.reason}));
+   h.modal('Upcoming Staff · '+m.name,form(U.check('Allow Upcoming Staff card and list','enabled',m.enabled)+field('Card background color','color','color',upcomingCardColor(m.color),'required aria-label="Card background color"')+'<p class="muted small">Choose any color. Default light grey: #f2f3f5. Text contrast adjusts automatically.</p>'+U.textarea('Audit reason','reason','','required minlength="3" maxlength="1000"'),'Save permission'),async v=>upcomingRpc(h.api,k,'developer_save',{member_id:m.id,enabled:!!v.enabled,expected:m.enabled,color:upcomingCardColor(v.color??m.color),expected_color:upcomingCardColor(m.color),reason:v.reason}));
   }
   return true;
  }
