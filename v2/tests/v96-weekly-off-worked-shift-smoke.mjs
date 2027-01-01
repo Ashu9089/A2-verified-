@@ -1,0 +1,27 @@
+import assert from 'node:assert/strict';
+import {weeklyOffWorkedShift,classifyMonth,renderCalendar,handleCalendarAction} from '../calendar.js';
+const day='2027-01-01',next='2027-01-02';
+const r={work_date:day,member_id:'qa',published:true,is_weekly_off:true,shift_name:'Weekly Off',shift_blocks:[]};
+function pair(start,end,nextDay=day){return [{id:'p1',work_date:day,punch_at:day+'T'+start+':00+05:30',direction:'in',source:'biometric',needs_review:false,inferred:true},{id:'p2',work_date:day,punch_at:nextDay+'T'+end+':00+05:30',direction:'out',source:'biometric',needs_review:false,inferred:true}];}
+assert.equal(weeklyOffWorkedShift(r,pair('08:00','14:00')),'Morning');
+assert.equal(weeklyOffWorkedShift(r,pair('14:00','20:00')),'Evening');
+const night=pair('20:00','08:00',next);
+assert.equal(weeklyOffWorkedShift(r,night),'Night');
+assert.equal(weeklyOffWorkedShift({...r,published:false},night),null);
+assert.equal(weeklyOffWorkedShift(r,[...night,{...night[0]}]),null);
+assert.equal(weeklyOffWorkedShift(r,[night[0],{...night[1],needs_review:true}]),null);
+assert.equal(weeklyOffWorkedShift(r,[night[0],{...night[1],source:'geo'}]),null);
+assert.equal(weeklyOffWorkedShift(r,[night[0]]),null);
+const data={month:'2027-01',rosters:[r],punches:night,holidays:[],leaves:[]};
+const days=classifyMonth(data,'attendance',new Date('2027-01-03T00:00:00Z'));
+assert.equal(days[0].status,'present');assert.equal(days[0].workedOffShift,'Night');assert.equal(days[1].punches.length,0);
+assert.equal(classifyMonth(data,'roster',new Date('2027-01-03T00:00:00Z'))[0].status,'off');
+const employee={id:'qa',name:'QA',employee_code:'QA1',department:'QA',designation:'QA',role:'employee',enabled:true};
+const s={org:'qa',page:'attendance',dataState:{},data:{org:{features:['attendance','roster'],calendar_features:['attendance','roster'],employee_calendar_features:['attendance','roster']},me:employee,members:[employee]}};
+let mobile=true,modal;
+globalThis.matchMedia=()=>({matches:mobile});
+renderCalendar(s,'attendance');const c=s.dataState.calendars.attendance;c.month='2027-01';c.selectedDate=day;c.data=data;
+assert.match(renderCalendar(s,'attendance'),/Weekly off · Worked Night shift\. CO subject to company policy/);
+const h={render:()=>{},modal:(title,html)=>modal={title,html}},other={canEdit:()=>false,editRoster:()=>{}};
+mobile=false;await handleCalendarAction('cal-date:attendance:'+day,s,h,other);assert.match(modal.html,/Worked Night shift/);
+console.log('PASS mobile and desktop attendance display separate worked WO shift from unchanged roster and avoid false CO grant claims.');
