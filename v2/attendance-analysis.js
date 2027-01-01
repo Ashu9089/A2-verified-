@@ -27,7 +27,7 @@ export function attendanceAnalysis(days){
   const duty=actualWorkMinutes(d);if(duty!==null){workDays++;workTotal+=duty;}
   const review=Boolean(d.machineReview||d.manualConflict||d.priorManualConflict||d.status==='missed'||(d.status==='present'&&duty===null));
   if(review)reviewDays++;
-  return {date:d.date,status:d.status,inMin,outMin,first:first?.punch_at,last:last?.punch_at,late,duty,review};
+  return {date:d.date,status:d.status,inMin,outMin,first:first?.punch_at,last:last?.punch_at,firstCalculated:first?.source==='continuous_boundary',lastCalculated:last?.source==='continuous_boundary',late,duty,review};
  });
  return {rows,lateDays,lateTotal,arrivalDays,workDays,workTotal,reviewDays,avgLate:arrivalDays?lateTotal/arrivalDays:null,avgLateOnly:lateDays?lateTotal/lateDays:null,avgDuty:workDays?workTotal/workDays:null};
 }
@@ -44,9 +44,9 @@ export function punchGraph(rows){
  for(let m=low;m<=high;m+=360){svg+='<line x1="'+left+'" x2="'+right+'" y1="'+y(m)+'" y2="'+y(m)+'" stroke="#94a3b8" stroke-opacity=".35"/><text x="'+(left-6)+'" y="'+(y(m)+4)+'" text-anchor="end" class="attendance-chart-label">'+E(axis(m))+'</text>';}
  rows.forEach((r,i)=>{svg+='<text x="'+x(i)+'" y="'+(bottom+18)+'" text-anchor="middle" class="attendance-chart-label">'+Number(r.date.slice(-2))+'</text>';});
  for(const [field,stamp,color,label] of [['inMin','first','#0d9488','IN'],['outMin','last','#f59e0b','OUT']]){
-  rows.forEach((r,i)=>{const v=r[field];if(!Number.isFinite(v))return;const prev=rows[i-1];if(i&&Number.isFinite(prev[field])&&!r.review&&!prev.review)svg+='<line x1="'+x(i-1)+'" y1="'+y(prev[field])+'" x2="'+x(i)+'" y2="'+y(v)+'" stroke="'+color+'" stroke-width="2" stroke-opacity=".75"/>';svg+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" stroke="'+color+'" stroke-width="2" fill="'+(r.review?'white':color)+'"><title>'+E(r.date+' · '+label+' '+fmt(r[stamp])+(r.review?' · Review':''))+'</title></circle>';});
+  rows.forEach((r,i)=>{const v=r[field];if(!Number.isFinite(v))return;const prev=rows[i-1];if(i&&Number.isFinite(prev[field])&&!r.review&&!prev.review)svg+='<line x1="'+x(i-1)+'" y1="'+y(prev[field])+'" x2="'+x(i)+'" y2="'+y(v)+'" stroke="'+color+'" stroke-width="2" stroke-opacity=".75"/>';svg+='<circle cx="'+x(i)+'" cy="'+y(v)+'" r="4" stroke="'+color+'" stroke-width="2" fill="'+(r.review?'white':color)+'"><title>'+E(r.date+' · '+label+' '+fmt(r[stamp])+(r[stamp+'Calculated']?' · Calculated roster boundary (not a scan)':'')+(r.review?' · Review':''))+'</title></circle>';});
  }
- return '<div class="attendance-chart" tabindex="0">'+svg+'</svg></div><p class="muted small">🟢 IN · 🟠 OUT · +1 = next calendar day (night duty). Gaps = missing punch, outlined points = review. Use calendar date details for exact timestamps.</p>';
+ return '<div class="attendance-chart" tabindex="0">'+svg+'</svg></div><p class="muted small">🟢 IN · 🟠 OUT · +1 = next calendar day (night duty). Gaps = missing punch, outlined points = review. Approved continuous duty boundaries are calculated, not machine scans. Use calendar date details for exact timestamps.</p>';
 }
 export function ownerAttendanceAnalysis(days,memberName,month){
  const a=attendanceAnalysis(days);

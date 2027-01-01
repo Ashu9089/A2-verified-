@@ -1,7 +1,7 @@
 import * as U from './ui.js';
 import {drawQR} from './qr.js';
 const {E,btn,field,select,card,form,table,pill,empty,today}=U;
-export const punchSourceLabel=source=>({biometric:'Biometric',geo:'Mobile GPS',qr:'QR Code',manual:'Manual correction'}[source]||U.title(source)||'Unknown');
+export const punchSourceLabel=source=>({biometric:'Biometric',geo:'Mobile GPS',qr:'QR Code',manual:'Manual correction',continuous_boundary:'Calculated roster boundary (not a scan)'}[source]||U.title(source)||'Unknown');
 const expiryFormatter=new Intl.DateTimeFormat('en-IN',{timeZone:'Asia/Kolkata',year:'numeric',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
 const expiry=q=>expiryFormatter.format(new Date(q.expires_at))+' IST';
 const canQR=s=>!!(s.org&&s.data?.org?.features?.includes('qr')&&s.data?.me?.enabled!==false&&!s.data?.me?.suspended&&!(s.data?.me?.developer_blocked_features||[]).includes('qr')&&(s.data?.me?.role==='owner'||s.data?.me?.role==='admin'&&(s.data.me.developer_management_permissions??s.data.org.role_permissions?.admin??[]).includes('qr')));
