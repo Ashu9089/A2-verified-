@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {departmentScope,departmentTemplate,canDepartmentRosterImport,rosterImportAction} from '../roster-import.js';
+import {parseRosterCsv,buildEntries,DEFAULT_TIMES} from '../roster-import-logic.js';
+import {csv} from '../ui.js';
+const scope=departmentScope({department:'Nursing',month:'2027-02',from_day:3,to_day:5});assert.deepEqual(scope,{department:'Nursing',month:'2027-02',from:'2027-02-03',to:'2027-02-05'});
+assert.throws(()=>departmentScope({department:'Nursing',month:'2027-02',from_day:1,to_day:29}));
+let rows=departmentTemplate(scope,[{name:'A',employee_code:'QA1',department:'Nursing'},{name:'B',employee_code:'QA2',department:'Nursing'}]);
+assert.deepEqual(rows[2],['Name','Emp ID','Department','Place',3,4,5]);rows[3].splice(3,4,'ICU','M','E+N','WO');rows[4].splice(3,4,'GW','G','','N');
+let parsed=parseRosterCsv(csv(rows),'2027-02','','IN-LIST-Roster-2027-02-department.csv');assert.equal(parsed.rows[0].place,'ICU');assert.equal(parsed.rows[1].place,'GW');
+let data=buildEntries(parsed.rows,'2027-02',DEFAULT_TIMES);assert.equal(data.errors.length,0);assert.equal(data.entries.length,5);assert.equal(data.entries.find(x=>x.code==='E+N').shift_blocks.length,2);assert.equal(data.entries.find(x=>x.code==='G').shift_blocks[0].place,'GW');assert.equal(data.entries[0].date,'2027-02-03');assert.throws(()=>parseRosterCsv(csv(rows),'2027-03'));
+const s={org:'o',data:{me:{role:'owner',id:'owner',developer_matrix_reports:[]},org:{features:['roster'],calendar_features:['roster']}},dataState:{}};
+assert.equal(canDepartmentRosterImport(s),false);await assert.rejects(rosterImportAction('department-roster-import',s,{}),/permission required/);
+s.data.me.developer_matrix_reports=['department_roster'];assert(canDepartmentRosterImport(s));let modal;await rosterImportAction('department-roster-import',s,{api:{rpc:async(name,args)=>{assert.equal(name,'department_roster_import');assert.equal(args.p_action,'departments');return {departments:['Nursing','RMO']};}},modal:(title,html,cb)=>modal={title,html,cb}});
+assert.match(modal.html,/Nursing/);assert.match(modal.html,/Download CSV template/);assert.doesNotMatch(modal.html,/camera/);
+console.log('PASS department dropdown, date range, exact IDs, distinct department/place, CSV round trip, shift codes and individual permission.');

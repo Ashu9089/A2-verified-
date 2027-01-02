@@ -20,7 +20,7 @@ export function parseCsv(input){
 const key=x=>String(x||'').trim().toLowerCase().replace(/[^a-z0-9]/g,'');
 const idKeys=new Set(['employeeid','employeecode','empid','empcode','staffid','staffcode','code']);
 const nameKeys=new Set(['staffname','employeename','name','staff']);
-const placeKeys=new Set(['dutyplace','place','ward','workplace','department','location']);
+const placeKeys=new Set(['dutyplace','place','ward','workplace','location']);
 const monthNames=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
 export function detectRosterTitle(lines){
  const ls=Array.isArray(lines)?lines.map(x=>Array.isArray(x)?x.filter(Boolean).join(' '):String(x)):String(lines).split(/\r?\n/);
@@ -41,7 +41,7 @@ export function parseRosterCsv(text,month,defaultPlace='',filename=''){
  const max=daysInMonth(month),rows=parseCsv(text);if(!rows.length)throw Error('CSV is empty');
  const headerIndex=rows.findIndex(r=>r.some(v=>idKeys.has(key(v))));
  if(headerIndex<0)throw Error('CSV needs an EMP ID / employee_code column');
- const header=rows[headerIndex],keys=header.map(key),id=keys.findIndex(k=>idKeys.has(k)),nm=keys.findIndex(k=>nameKeys.has(k)),pl=keys.findIndex(k=>placeKeys.has(k));
+ const header=rows[headerIndex],keys=header.map(key),id=keys.findIndex(k=>idKeys.has(k)),nm=keys.findIndex(k=>nameKeys.has(k)),pl=keys.some(k=>placeKeys.has(k))?keys.findIndex(k=>placeKeys.has(k)):keys.indexOf('department');
  const hint=detectRosterTitle(rows.slice(0,headerIndex)),fileMonth=rosterFilenameMonth(filename);if(hint.month&&fileMonth&&hint.month!==fileMonth)throw Error('CSV heading and filename disagree. Download the correct month template.');if(hint.month&&hint.month!==month)throw Error('CSV heading says '+hint.month+'. Select that roster month first.');if(fileMonth&&fileMonth!==month)throw Error('CSV filename says '+fileMonth+'. Select that roster month first.');
  const place=defaultPlace.trim()||hint.place,groups=new Map();
  const dCol=keys.findIndex(k=>['date','workdate','dutydate'].includes(k)),sCol=keys.findIndex(k=>['shift','shiftcode','roster','duty'].includes(k));
